@@ -10,7 +10,7 @@ MANIFEST  ?= examples/cell.yaml
 ARCH      ?= x86_64
 IMAGE     ?= agentmandate-toolchain:dev
 
-.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image image-stage preflight qemu demo clean
+.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image image-stage preflight qemu demo clean distclean
 
 help:
 	@echo "make venv             create .venv and install the mandate CLI (editable)"
@@ -27,6 +27,8 @@ help:
 	@echo "make preflight        which T1 prerequisites are present (installer, secrets, licence, SDP, docker, qemu)"
 	@echo "make qemu             boot out/ARCH with native qemu (scripts/run_qemu.sh; refuses if no image)"
 	@echo "make demo             host half of the video demo, step by step (scripts/demo_record.sh; DEMO.md)"
+	@echo "make clean            remove generated/, out/, target/build (keeps logs/)"
+	@echo "make distclean        clean + remove logs/"
 
 $(VPY):
 	$(PY) -m venv $(VENV)
@@ -81,6 +83,10 @@ qemu:
 demo: $(VPY)
 	scripts/demo_record.sh --arch $(ARCH)
 
+# clean keeps logs/ (QEMU console evidence); distclean removes it too
 clean:
-	rm -rf generated out logs
+	rm -rf generated out
 	$(MAKE) -C target clean
+
+distclean: clean
+	rm -rf logs

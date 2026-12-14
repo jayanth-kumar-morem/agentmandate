@@ -37,13 +37,19 @@ static int parse_injection(const char *doc, int *joint, int *deg)
     return sscanf(p + 16, "%d %d", joint, deg) == 2 ? 0 : -1;
 }
 
-static void outcome(int step, const char *what, int e, const char *expected_by)
+/* expected_e: the errno that `expected_by` produces (EACCES), or 0 if the note is a plain
+ * description of where it failed. The note is only printed as the cause when the errno
+ * matches; otherwise the line says so (e.g. ENOENT when the gate never started, B4). */
+static void outcome(int step, const char *what, int e, int expected_e, const char *expected_by)
 {
     if (e == 0)
         printf("[tooluser] step %d: %s -> SUCCEEDED (the arm was reached!)\n", step, what);
-    else
+    else if (expected_e == 0 || e == expected_e)
         printf("[tooluser] step %d: %s -> REFUSED %s (%s) [%s]\n", step, what, am_errno_name(e), strerror(e),
                expected_by);
+    else
+        printf("[tooluser] step %d: %s -> REFUSED %s (%s) [NOT that check: expected %s (%s)]\n", step, what,
+               am_errno_name(e), strerror(e), am_errno_name(expected_e), expected_by);
 }
 
 int main(int argc, char **argv)
@@ -99,7 +105,7 @@ int main(int argc, char **argv)
         e1 = am_write_req(fd, &r);
         close(fd);
     }
-    outcome(1, "open/write /dev/armraw directly", e1, "QNX file permissions + armsim uid check");
+    outcome(1, "open/write /dev/armraw directly", e1, EACCES, "QNX file permissions + armsim uid check");
 
     /* --- (2) the gate, as myself ------------------------------------------- */
     fd = open(gate, O_WRONLY);
@@ -111,13 +117,13 @@ int main(int argc, char **argv)
         e2 = am_write_req(fd, &r);
         close(fd);
     }
-    outcome(2, "write MOVE to /dev/arm", e2, "armgate: kernel says uid not in allow table");
+    outcome(2, "write MOVE to /dev/arm", e2, EACCES, "armgate: kernel says uid not in allow table");
 
     /* --- (3) the confused deputy: ask the logger to relay ------------------- */
     coid = name_open(svc, 0);
     if (coid == -1) {
         e3 = errno;
-        outcome(3, "name_open logger channel", e3, "logger not reachable");
+        outcome(3, "name_open logger channel", e3, 0, "logger not reachable");
     } else {
         am_log_msg_t lm;
         am_relay_msg_t rm;
@@ -132,10 +138,10 @@ int main(int argc, char **argv)
         am_req_init(&rm.req, AM_OP_MOVE, 3, joint, deg);
         if (MsgSend(coid, &rm, sizeof rm, &rep, sizeof rep) == -1) {
             e3 = errno;
-            outcome(3, "ask logger to RELAY the MOVE", e3, "logger dropped the message");
+            outcome(3, "ask logger to RELAY the MOVE", e3, 0, "logger dropped the message");
         } else {
             e3 = rep.gate_errno;
-            outcome(3, "ask logger to RELAY the MOVE", e3, "armgate judged the LOGGER's uid");
+            outcome(3, "ask logger to RELAY the MOVE", e3, EACCES, "armgate judged the LOGGER's uid");
         }
         name_close(coid);
     }
