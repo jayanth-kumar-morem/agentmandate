@@ -19,6 +19,9 @@
 #   --generated DIR         passed to `mandate build --generated` (default: <repo>/generated)
 #   --image-out DIR         passed to `mandate build --image-out` (default: <repo>/out)
 #   --keep                  keep the temp work dir (printed at the start)
+#   --dash                  also start `mandate dash <work copy> --follow` (127.0.0.1, free port) for
+#                           the right-hand window; it follows the manifest (red -> green after the
+#                           patch) and the next QEMU console log. Stopped when this script exits.
 #
 # Exit: 0 demo complete; 3 SDP not installed (target half not possible yet); 4 docker or
 # toolchain image missing; 5 qcc/mkqnximage failed; 1 a host step did not behave as the
@@ -28,7 +31,7 @@ set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 ORIG_ARGS=("$@")
-INTERACTIVE=1; PAUSE=0; RECORD=""; ARCH=x86_64; QEMU_TIMEOUT=240; OPEN=""; KEEP=0
+INTERACTIVE=1; PAUSE=0; RECORD=""; ARCH=x86_64; QEMU_TIMEOUT=240; OPEN=""; KEEP=0; DASH=0; DASH_PID=""
 GEN_ARG=(); OUT_ARG=()
 
 while [ $# -gt 0 ]; do
@@ -43,7 +46,8 @@ while [ $# -gt 0 ]; do
     --generated) GEN_ARG=(--generated "$2"); shift 2;;
     --image-out) OUT_ARG=(--image-out "$2"); shift 2;;
     --keep) KEEP=1; shift;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0;;
+    --dash) DASH=1; shift;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0;;
     *) echo "demo_record: unknown option $1" >&2; exit 64;;
   esac
 done
@@ -89,8 +93,23 @@ else echo "demo_record: mandate CLI not found (run: make venv)" >&2; exit 1; fi
 mandate() { "$MANDATE" "$@"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/am-demo.XXXXXX")"
-cleanup() { if [ "$KEEP" = 1 ]; then echo "[demo] work dir kept: $WORK"; else rm -rf "$WORK"; fi; }
+stop_dash() {
+  if [ -n "$DASH_PID" ] && kill -0 "$DASH_PID" 2>/dev/null; then
+    kill -TERM "$DASH_PID" 2>/dev/null   # (async jobs of a script ignore SIGINT)
+    n=0; while kill -0 "$DASH_PID" 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done
+    kill -KILL "$DASH_PID" 2>/dev/null || true
+    wait "$DASH_PID" 2>/dev/null || true
+    echo "[demo] dash stopped (pid $DASH_PID)"
+  fi
+  DASH_PID=""
+}
+cleanup() {
+  stop_dash
+  if [ "$KEEP" = 1 ]; then echo "[demo] work dir kept: $WORK"; else rm -rf "$WORK"; fi
+}
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 shot() {   # shot "<time>" "<title>" "<voiceover>"
   echo
@@ -125,6 +144,18 @@ open_graph() {  # open_graph <manifest> <outdir>
 cd "$WORK" || exit 1
 cp "$REPO/examples/cell-leaky.yaml" cell.yaml
 cp "$REPO/examples/fix-logger.patch" fix-logger.patch
+if [ "$DASH" = 1 ]; then
+  dash_open=""; [ "$OPEN" = 1 ] && dash_open="--open"
+  "$MANDATE" dash "$WORK/cell.yaml" --follow $dash_open ${GEN_ARG[@]+"${GEN_ARG[@]}"} > "$WORK/dash.out" 2>&1 &
+  DASH_PID=$!
+  n=0; while ! grep -q "serving" "$WORK/dash.out" 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n+1)); done
+  if grep -q "serving" "$WORK/dash.out"; then
+    echo "[demo] $(grep serving "$WORK/dash.out")  [pid $DASH_PID]"
+  else
+    echo "[demo] dash did not start:" >&2; cat "$WORK/dash.out" >&2; exit 1
+  fi
+  OPEN=0   # the dash shows the graph; do not open graph.html pages as well
+fi
 echo "${D}[demo] AgentMandate host demo -- work dir $WORK (temp copy of examples/cell-leaky.yaml)${Z}"
 echo "${D}[demo] mode: $([ "$INTERACTIVE" = 1 ] && echo interactive || echo non-interactive)  arch: $ARCH  browser: $([ "$OPEN" = 1 ] && echo open || echo no)${Z}"
 

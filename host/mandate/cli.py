@@ -1,4 +1,4 @@
-"""mandate -- check | compile | build | graph | selftest
+"""mandate -- check | compile | build | graph | dash | selftest
 
 Exit codes: 0 = manifest passes / command succeeded
             2 = manifest REJECTED (any SCHEMA/R1-R4 violation): build refused
@@ -181,13 +181,22 @@ def cmd_graph(args) -> int:
 def _open_in_browser(path: Path) -> None:
     """Open a local file in the default browser. AM_NO_OPEN=1 only prints the URI
     (tests, headless runs, scripted demo dry-runs)."""
-    uri = path.resolve().as_uri()
+    _open_in_browser_uri(path.resolve().as_uri())
+
+
+def _open_in_browser_uri(uri: str) -> None:
     if os.environ.get("AM_NO_OPEN"):
-        print(f"open: {uri}  (AM_NO_OPEN set; not launching a browser)")
+        print(f"open: {uri}  (AM_NO_OPEN set; not launching a browser)", flush=True)
         return
     import webbrowser
     ok = webbrowser.open(uri)
-    print(f"open: {uri}" + ("" if ok else "  (no browser found; open it manually)"))
+    print(f"open: {uri}" + ("" if ok else "  (no browser found; open it manually)"), flush=True)
+
+
+def cmd_dash(args) -> int:
+    from . import dash
+    res = _run_check(args.manifest)
+    return dash.run(args, res, REPO_ROOT)
 
 
 def cmd_selftest(args) -> int:
@@ -239,6 +248,24 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--ascii", action="store_true", help="also print the graph as text")
     sp.add_argument("--open", action="store_true", help="open graph.html in the default browser")
     sp.set_defaults(fn=cmd_graph)
+
+    sp = sub.add_parser("dash", help="split-screen page: manifest graph + live gate decisions from the QEMU "
+                                     "console log (127.0.0.1 only; --once writes a static snapshot)")
+    sp.add_argument("manifest", nargs="?", default=str(REPO_ROOT / "examples" / "cell.yaml"),
+                    help="cell manifest for the graph (default: examples/cell.yaml)")
+    src = sp.add_mutually_exclusive_group()
+    src.add_argument("--log", help="console log to read (re-read on every poll)")
+    src.add_argument("--follow", action="store_true",
+                     help="follow the newest logs/console-*.log (default when --log is not given)")
+    sp.add_argument("--once", action="store_true", help="write <out>/dash.html once and exit (no server)")
+    sp.add_argument("--out", default="generated", help="snapshot directory for --once (default: generated)")
+    sp.add_argument("--generated", default=None,
+                    help="compiled tables for the uid map and expected hashes (default: <repo>/generated)")
+    sp.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: 0 = a free port)")
+    sp.add_argument("--timeout", type=float, default=0, help="stop serving after SEC seconds (default: never)")
+    sp.add_argument("--open", action="store_true", help="open the page in the default browser")
+    sp.add_argument("--no-color", action="store_true", help=argparse.SUPPRESS)
+    sp.set_defaults(fn=cmd_dash)
 
     sp = sub.add_parser("selftest", help="run the built-in host self-test (no files needed)")
     sp.set_defaults(fn=cmd_selftest)
