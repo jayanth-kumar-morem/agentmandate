@@ -56,8 +56,10 @@ def test_cli_compile_leaky_refuses_and_clears_stale(tmp_path, capsys):
 
 
 def test_cli_build_refuses_leaky(tmp_path, capsys):
-    assert main(["build", LEAKY, "--out", str(tmp_path)]) == 2
+    out = tmp_path / "out"
+    assert main(["build", LEAKY, "--image-out", str(out), "--generated", str(tmp_path / "gen")]) == 2
     assert "no image produced" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_cli_selftest(capsys):

@@ -14,6 +14,10 @@
 #   repo root                          -> /work
 #
 # Env knobs: AM_TOOLCHAIN_IMAGE (default agentmandate-toolchain:dev)
+#            AM_QSH_ALLOW_NO_SDP=1  run even if $QNX_SDP_HOST/qnxsdp-env.sh is missing
+#                                   (container smoke tests only; nothing QNX will work)
+# Exit 3 with "SDP not installed: ..." when the SDP is missing. Never creates
+# ~/qnx800 or ~/.qnx (install_sdp.sh does that).
 
 _am_env_repo_root() {
   local here
@@ -31,14 +35,21 @@ qsh() {
     echo "usage: qsh <command...>   (runs inside $AM_TOOLCHAIN_IMAGE with qnxsdp-env.sh sourced)" >&2
     return 64
   fi
-  mkdir -p "$QNX_SDP_HOST" "$QNX_LIC_HOST"
+  if [ ! -f "$QNX_SDP_HOST/qnxsdp-env.sh" ] && [ "${AM_QSH_ALLOW_NO_SDP:-0}" != 1 ]; then
+    echo "SDP not installed: run scripts/toolchain/install_sdp.sh (needs myQNX licence)" >&2
+    return 3
+  fi
+  if [ ! -d "$QNX_LIC_HOST" ]; then
+    echo "[qsh] warning: licence store $QNX_LIC_HOST missing; qcc will likely refuse to run" >&2
+  fi
   local tty_flags=()
   if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-it); fi
   # The command is passed as positional args to bash -c so quoting survives.
+  local mounts=(-v "$AM_REPO_ROOT:/work")
+  [ -d "$QNX_SDP_HOST" ] && mounts+=(-v "$QNX_SDP_HOST:/root/qnx800")
+  [ -d "$QNX_LIC_HOST" ] && mounts+=(-v "$QNX_LIC_HOST:/root/.qnx")
   docker run --rm ${tty_flags[@]+"${tty_flags[@]}"} --platform linux/amd64 \
-    -v "$QNX_SDP_HOST:/root/qnx800" \
-    -v "$QNX_LIC_HOST:/root/.qnx" \
-    -v "$AM_REPO_ROOT:/work" \
+    "${mounts[@]}" \
     -w /work \
     "$AM_TOOLCHAIN_IMAGE" \
     bash -c '

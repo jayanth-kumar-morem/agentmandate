@@ -3,6 +3,8 @@
 Exit codes: 0 = manifest passes / command succeeded
             2 = manifest REJECTED (any SCHEMA/R1-R4 violation): build refused
             1 = usage or I/O error (file missing, build script failed, ...)
+            build only: 3 = QNX SDP not installed, 4 = docker/toolchain image unavailable,
+                        5 = qcc/mkqnximage failed (see scripts/build_image.sh)
 """
 from __future__ import annotations
 
@@ -130,18 +132,36 @@ def cmd_compile(args) -> int:
 
 
 def cmd_build(args) -> int:
-    rc = cmd_compile(args)
-    if rc != EXIT_OK:
-        print(_style(args).red("build refused: no image produced"), file=sys.stderr)
-        return rc
+    """check -> (refuse, exit 2, nothing written to out/) -> scripts/build_image.sh.
+
+    build_image.sh owns compile -> SDP/docker checks -> assemble -> qcc -> mkqnximage
+    and its exit codes: 0 ok, 1 error, 2 refused, 3 SDP not installed,
+    4 docker/toolchain image unavailable, 5 target/image build failed.
+    """
+    st = _style(args)
+    gen = Path(args.generated).resolve() if args.generated else REPO_ROOT / "generated"
+    res = _run_check(args.manifest)
+    if not res.ok:
+        _print_report(res, st, out=sys.stderr)
+        removed = comp.clear_enforcement_files(gen)
+        if removed:
+            print("removed stale: " + ", ".join(removed), file=sys.stderr)
+        print(st.red("build refused: manifest rejected; no image produced"), file=sys.stderr)
+        return EXIT_REJECT
     script = REPO_ROOT / "scripts" / "build_image.sh"
     if not script.exists():
-        print(f"error: {script} does not exist yet (image build lands in step B3/B4)", file=sys.stderr)
+        print(f"error: {script} not found", file=sys.stderr)
         return EXIT_ERR
-    cmd = ["bash", str(script), "--arch", args.arch, "--generated", str(Path(args.out).resolve())]
-    print("+ " + " ".join(cmd))
-    r = subprocess.run(cmd, cwd=REPO_ROOT)
-    return EXIT_OK if r.returncode == 0 else EXIT_ERR
+    cmd = ["bash", str(script), "--manifest", str(Path(args.manifest).resolve()), "--arch", args.arch,
+           "--generated", str(gen)]
+    if args.image_out:
+        cmd += ["--out", str(Path(args.image_out).resolve())]
+    if args.stage_only:
+        cmd.append("--stage-only")
+    print("+ " + " ".join(cmd), flush=True)
+    env = dict(os.environ, AM_PYTHON=sys.executable)
+    r = subprocess.run(cmd, cwd=REPO_ROOT, env=env)
+    return r.returncode if r.returncode in (0, 1, 2, 3, 4, 5) else EXIT_ERR
 
 
 def cmd_graph(args) -> int:
@@ -182,17 +202,23 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-graph", action="store_true", help="do not write graph.svg/graph.html")
     sp.set_defaults(fn=cmd_check)
 
-    for name, fn, hlp in (("compile", cmd_compile, "check, then emit generated/ artefacts"),
-                          ("build", cmd_build, "check + compile + scripts/build_image.sh")):
-        sp = sub.add_parser(name, help=hlp)
-        common(sp)
-        sp.add_argument("--bin-dir", default="target/build/x86_64",
-                        help="where target binaries live, as written into buildfile.snippet")
-        sp.add_argument("--gen-dir", default="generated",
-                        help="where generated tables live, as written into buildfile.snippet")
-        if name == "build":
-            sp.add_argument("--arch", default="x86_64", choices=["x86_64", "aarch64le"])
-        sp.set_defaults(fn=fn)
+    sp = sub.add_parser("compile", help="check, then emit generated/ artefacts")
+    common(sp)
+    sp.add_argument("--bin-dir", default="target/build/x86_64",
+                    help="where target binaries live, as written into buildfile.snippet")
+    sp.add_argument("--gen-dir", default="generated",
+                    help="where generated tables live, as written into buildfile.snippet")
+    sp.set_defaults(fn=cmd_compile)
+
+    sp = sub.add_parser("build", help="check + compile + image (scripts/build_image.sh); "
+                                      "exit 2 refused, 3 SDP not installed")
+    common(sp, out=False)
+    sp.add_argument("--arch", default="x86_64", choices=["x86_64", "aarch64le"])
+    sp.add_argument("--generated", default=None, help="generated/ directory (default: <repo>/generated)")
+    sp.add_argument("--image-out", default=None, help="image output directory (default: <repo>/out)")
+    sp.add_argument("--stage-only", action="store_true",
+                    help="stop after rendering image templates (no SDP/docker); never produces an image")
+    sp.set_defaults(fn=cmd_build)
 
     sp = sub.add_parser("graph", help="write graph.svg/graph.html (works for rejected manifests too)")
     common(sp)

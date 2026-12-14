@@ -8,6 +8,8 @@
 #   --root           prefix for relative paths in buildfile.snippet (default: <repo>)
 #   --out            where rendered files go                 (default: <repo>/out/image-src)
 #   --selftest-wait  seconds am_selftest waits after boot    (default: 12)
+#   --ref-out        path of --out as the IFS builder will see it (default: --out);
+#                    build_image.sh renders on the Mac but mkifs runs in the container (/work/...)
 #
 # Output (in --out):
 #   local/snippets/ifs_files.custom   mkqnximage snippet route   (UNVERIFIED name, T1/B3)
@@ -21,7 +23,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-GEN="$REPO/generated"; ROOT="$REPO"; BIN=""; OUT="$REPO/out/image-src"; WAIT=12
+GEN="$REPO/generated"; ROOT="$REPO"; BIN=""; OUT="$REPO/out/image-src"; WAIT=12; REFOUT=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -30,6 +32,7 @@ while [ $# -gt 0 ]; do
     --root) ROOT="$2"; shift 2;;
     --out) OUT="$2"; shift 2;;
     --selftest-wait) WAIT="$2"; shift 2;;
+    --ref-out) REFOUT="$2"; shift 2;;
     -h|--help) sed -n '2,20p' "$0"; exit 0;;
     *) echo "assemble: unknown argument $1" >&2; exit 64;;
   esac
@@ -56,6 +59,7 @@ GATE="$(awk '$1=="gate"{print $2; exit}' "$GEN/allow.tbl")"
 
 mkdir -p "$OUT/local/snippets"
 OUT="$(cd "$OUT" && pwd)"
+[ -n "$REFOUT" ] || REFOUT="$OUT"
 
 # buildfile.snippet with relative host paths made absolute under --root
 SNIPFILE="$OUT/.buildfile.snippet.abs"
@@ -70,7 +74,7 @@ awk -v root="$ROOT" '
   { print }' "$GEN/buildfile.snippet" > "$SNIPFILE"
 
 render() {  # render <template> <dest>
-  awk -v snipfile="$SNIPFILE" -v bin="$BIN" -v img="$ROOT/image" -v out="$OUT" \
+  awk -v snipfile="$SNIPFILE" -v bin="$BIN" -v img="$ROOT/image" -v out="$REFOUT" \
       -v sha="$HDR" -v gate="$GATE" -v wait="$WAIT" '
     $0 == "@AM_BUILDFILE_SNIPPET@" { while ((getline l < snipfile) > 0) print l; close(snipfile); next }
     {
@@ -88,7 +92,7 @@ cp "$OUT/local/snippets/ifs_files.custom" "$OUT/agentmandate.build"
 chmod 0755 "$OUT/am-post-start.sh"
 
 echo "assemble: allow.tbl sha256=$HDR (header == body == allow.sha256)"
-echo "assemble: gate=$GATE bin-dir=$BIN root=$ROOT"
+echo "assemble: gate=$GATE bin-dir=$BIN root=$ROOT ref-out=$REFOUT"
 echo "assemble: wrote $OUT/local/snippets/ifs_files.custom"
 echo "assemble: wrote $OUT/local/snippets/post_start.custom"
 echo "assemble: wrote $OUT/agentmandate.build"

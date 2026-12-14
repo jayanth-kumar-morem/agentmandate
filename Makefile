@@ -10,7 +10,7 @@ MANIFEST  ?= examples/cell.yaml
 ARCH      ?= x86_64
 IMAGE     ?= agentmandate-toolchain:dev
 
-.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image qemu clean
+.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image image-stage preflight qemu clean
 
 help:
 	@echo "make venv             create .venv and install the mandate CLI (editable)"
@@ -22,8 +22,10 @@ help:
 	@echo "make target           qcc-build target/ binaries in the container (needs SDP 8.0, T1)"
 	@echo "make target-stubcheck clang -fsyntax-only target C against local stub headers (no SDP)"
 	@echo "make target-host-test run the portable table/sha256 C test against generated/"
-	@echo "make image            (B3/B4) mandate build -> out/"
-	@echo "make qemu             boot out/ with native qemu (scripts/run_qemu.sh)"
+	@echo "make image            mandate build MANIFEST: check, compile, qcc + mkqnximage -> out/ARCH (exit 3: no SDP)"
+	@echo "make image-stage      same, but stop after rendering image templates (no SDP; NOT an image)"
+	@echo "make preflight        which T1 prerequisites are present (installer, secrets, licence, SDP, docker, qemu)"
+	@echo "make qemu             boot out/ARCH with native qemu (scripts/run_qemu.sh; refuses if no image)"
 
 $(VPY):
 	$(PY) -m venv $(VENV)
@@ -62,11 +64,18 @@ target-stubcheck:
 target-host-test: compile
 	$(MAKE) -C target host-test
 
-image:
-	@echo "image build lands in B3/B4 (scripts/build_image.sh)"; exit 1
+image: $(VPY)
+	$(MANDATE) build $(MANIFEST) --arch $(ARCH)
 
+image-stage: $(VPY)
+	$(MANDATE) build $(MANIFEST) --arch $(ARCH) --stage-only
+
+preflight:
+	scripts/toolchain/preflight.sh
+
+QEMU_ARCH := $(if $(filter aarch64le,$(ARCH)),aarch64,$(ARCH))
 qemu:
-	scripts/run_qemu.sh --arch $(ARCH) out
+	scripts/run_qemu.sh --arch $(QEMU_ARCH)
 
 clean:
 	rm -rf generated out logs

@@ -1,84 +1,169 @@
 #!/usr/bin/env bash
-# Install QNX Software Center (QSC) + SDP 8.0 INSIDE the amd64 toolchain container.
+# Install QNX Software Center (QSC) + QNX SDP 8.0 for AgentMandate (step T1).
 #
-# NOT YET RUN against a real SDP (step B0 only writes it; step T1 runs it).
+# Run on the Mac:   scripts/toolchain/install_sdp.sh [--dry-run] [--clt-help]
 #
-# Run from the Mac:
-#   docker run --rm -it --platform linux/amd64 \
-#     -v ~/qnx800:/root/qnx800 -v ~/.qnx:/root/.qnx \
-#     -v ~/Downloads:/installers:ro -v ~/qnx-secrets:/secrets:ro \
-#     -v "$PWD":/work agentmandate-toolchain:dev \
-#     bash /work/scripts/toolchain/install_sdp.sh
+# HOST mode (default) does:
+#   1. find the QSC Linux installer in ~/Downloads (qnx-setup*.run / qnxsoftwarecenter*.run;
+#      override with AM_QSC_INSTALLER=/path/to/file.run)
+#   2. require ~/qnx-secrets/myqnx.env (chmod 600, OUTSIDE the repo) with lines
+#        MYQNX_USER=<myQNX login>
+#        MYQNX_PASSWORD=<myQNX password>
+#      (the file is parsed as KEY=VALUE text, never executed, never printed)
+#   3. require Docker Desktop + the agentmandate-toolchain:dev image
+#   4. docker run --platform linux/amd64 with
+#        <installer dir>  -> /installers (ro)      ~/qnx-secrets -> /secrets (ro)
+#        ~/qnx800         -> /root/qnx800          ~/.qnx        -> /root/.qnx   (licence store)
+#        docker volume agentmandate-qsc -> /root/qnx (persistent QSC install)
+#        repo             -> /work (ro)
+#      and re-runs this script inside with --in-container.
+#   Output is teed to logs/install_sdp-<ts>.log with the user name and password masked.
 #
-# Credentials: read from /secrets/myqnx.env (= ~/qnx-secrets/myqnx.env on the Mac,
-# chmod 600, OUTSIDE the repo) which must define MYQNX_USER and MYQNX_PASSWORD.
-# If that file is absent the script asks for them interactively. They are never
-# echoed, never written to disk by this script, and xtrace is kept off.
+# CONTAINER mode (--in-container) installs QSC into the volume if needed, then
+#   qnxsoftwarecenter_clt: sync licence keys, install SDP 8.0 into /root/qnx800 (= ~/qnx800),
+#   then smoke-checks qnxsdp-env.sh, qcc -V and mkqnximage --help.
 #
-# UNVERIFIED (check against `qnxsoftwarecenter_clt -help` before trusting):
-#   - the QSC Linux installer name pattern and its non-interactive arguments
-#   - qnxsoftwarecenter_clt flag names (-myqnx.user, -myqnx.password,
-#     -syncLicenseKeys, -installBaseline, -destination, -cleanInstall)
-#   - the SDP 8.0 baseline id "com.qnx.qnx800"
+# --dry-run   host mode: print what would run (paths and mounts only), start nothing
+# --clt-help  container mode: print `qnxsoftwarecenter_clt -help` instead of installing (for T1)
+#
+# UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
+#   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
+#   - qnxsoftwarecenter_clt flags -myqnx.user= -myqnx.password= -syncLicenseKeys
+#     -installBaseline <id> -destination <dir> -cleanInstall, and baseline id com.qnx.qnx800
+#   - whether the CLT can take the password other than on its command line (inside the
+#     throw-away container the password is visible to `ps` for the duration of the call)
+# Written for macOS /bin/bash 3.2 (host mode) and Ubuntu bash (container mode).
 set -euo pipefail
-set +x   # never trace: credentials pass through variables below
+set +x
 
-QSC_DIR="${QSC_DIR:-/root/qnx/qnxsoftwarecenter}"
-SDP_DIR="${SDP_DIR:-/root/qnx800}"
-SDP_BASELINE="${SDP_BASELINE:-com.qnx.qnx800}"   # UNVERIFIED id
-INSTALLER_GLOB="${INSTALLER_GLOB:-/installers/qnx-setup-*.run}"
+MODE=host; DRY=0; CLT_HELP=0
+for a in "$@"; do
+  case "$a" in
+    --in-container) MODE=container;;
+    --dry-run) DRY=1;;
+    --clt-help) CLT_HELP=1;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0;;
+    *) echo "install_sdp: unknown argument $a" >&2; exit 64;;
+  esac
+done
 
 log() { echo "[install_sdp] $*"; }
+die() { echo "[install_sdp] ERROR: $1" >&2; exit "${2:-1}"; }
 
-if [ "$(uname -m)" != "x86_64" ]; then
-  log "ERROR: must run in the linux/amd64 container (uname -m = $(uname -m))"; exit 1
+# ============================================================================ host
+if [ "$MODE" = host ]; then
+  REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+  SECRETS_DIR="${AM_SECRETS_DIR:-$HOME/qnx-secrets}"
+  SECRETS="$SECRETS_DIR/myqnx.env"
+  SDP_HOST="${QNX_SDP_HOST:-$HOME/qnx800}"
+  LIC_HOST="${QNX_LIC_HOST:-$HOME/.qnx}"
+  IMAGE="${AM_TOOLCHAIN_IMAGE:-agentmandate-toolchain:dev}"
+  VOLUME="${AM_QSC_VOLUME:-agentmandate-qsc}"
+
+  INSTALLER="${AM_QSC_INSTALLER:-}"
+  if [ -z "$INSTALLER" ]; then
+    for f in "$HOME"/Downloads/qnx-setup*.run "$HOME"/Downloads/qnxsoftwarecenter*.run; do
+      [ -f "$f" ] && { INSTALLER="$f"; break; }
+    done
+  fi
+  [ -n "$INSTALLER" ] && [ -f "$INSTALLER" ] || \
+    die "no QSC Linux installer found (looked for ~/Downloads/qnx-setup*.run and ~/Downloads/qnxsoftwarecenter*.run; set AM_QSC_INSTALLER=...)" 2
+  log "installer: $INSTALLER"
+
+  [ -f "$SECRETS" ] || die "credentials file $SECRETS not found (create it, chmod 600, with MYQNX_USER= and MYQNX_PASSWORD= lines)" 2
+  perm="$(stat -f '%Lp' "$SECRETS" 2>/dev/null || stat -c '%a' "$SECRETS")"
+  [ "$perm" = 600 ] || [ "$perm" = 400 ] || die "$SECRETS has mode $perm; run: chmod 600 $SECRETS" 2
+  grep -q '^MYQNX_USER=.' "$SECRETS" || die "$SECRETS has no MYQNX_USER= line" 2
+  grep -q '^MYQNX_PASSWORD=.' "$SECRETS" || die "$SECRETS has no MYQNX_PASSWORD= line" 2
+  case "$SECRETS_DIR" in "$REPO"|"$REPO"/*) die "secrets dir must be outside the repo" 2;; esac
+  log "credentials: $SECRETS (mode $perm; contents not shown)"
+
+  inst_dir="$(cd "$(dirname "$INSTALLER")" && pwd)"; inst_name="$(basename "$INSTALLER")"
+  set -- docker run --rm -i --platform linux/amd64 \
+    -v "$inst_dir:/installers:ro" -v "$SECRETS_DIR:/secrets:ro" \
+    -v "$SDP_HOST:/root/qnx800" -v "$LIC_HOST:/root/.qnx" \
+    -v "$VOLUME:/root/qnx" -v "$REPO:/work:ro" \
+    -e "AM_QSC_INSTALLER=/installers/$inst_name" -e "AM_CLT_HELP=$CLT_HELP" \
+    "$IMAGE" bash /work/scripts/toolchain/install_sdp.sh --in-container
+  if [ $DRY -eq 1 ]; then
+    log "dry run; would create (if missing): $SDP_HOST $LIC_HOST, docker volume $VOLUME"
+    log "dry run; would run: $*"
+    exit 0
+  fi
+  docker info >/dev/null 2>&1 || die "docker is not running (start Docker Desktop)" 4
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || die "toolchain image $IMAGE missing: make toolchain-image" 4
+  mkdir -p "$SDP_HOST" "$LIC_HOST" "$REPO/logs"
+  LOGF="$REPO/logs/install_sdp-$(date +%Y%m%d-%H%M%S).log"
+  log "log: $LOGF (credentials masked)"
+  # The container masks credentials in everything it prints; --rm removes it on exit.
+  set +e
+  "$@" 2>&1 | tee "$LOGF"
+  rc=${PIPESTATUS[0]}
+  set -e
+  [ "$rc" -eq 0 ] && log "SDP 8.0 installed in $SDP_HOST -- next: scripts/toolchain/preflight.sh" || log "install failed (exit $rc)"
+  exit "$rc"
 fi
 
-# ---- 1. QNX Software Center ---------------------------------------------------
+# ======================================================================= container
+[ "$(uname -m)" = x86_64 ] || die "container mode must run under linux/amd64 (uname -m = $(uname -m))"
+QSC_DIR="${QSC_DIR:-/root/qnx/qnxsoftwarecenter}"
+SDP_DIR="${SDP_DIR:-/root/qnx800}"
+SDP_BASELINE="${SDP_BASELINE:-com.qnx.qnx800}"       # UNVERIFIED id
+
+# Read KEY=VALUE pairs without executing the file. Optional surrounding quotes are stripped.
+MYQNX_USER=""; MYQNX_PASSWORD=""
+if [ -f /secrets/myqnx.env ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      MYQNX_USER=*) v="${line#MYQNX_USER=}";;
+      MYQNX_PASSWORD=*) v="${line#MYQNX_PASSWORD=}";;
+      *) continue;;
+    esac
+    v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
+    case "$line" in MYQNX_USER=*) MYQNX_USER="$v";; *) MYQNX_PASSWORD="$v";; esac
+  done < /secrets/myqnx.env
+fi
+[ -n "$MYQNX_USER" ] && [ -n "$MYQNX_PASSWORD" ] || die "no credentials in /secrets/myqnx.env"
+export AM_MASK_1="$MYQNX_PASSWORD" AM_MASK_2="$MYQNX_USER"
+
+# Replace any occurrence of the password / user name in a stream (values come from the
+# environment, so they never appear on awk's command line).
+mask() {
+  awk 'BEGIN { p = ENVIRON["AM_MASK_1"]; u = ENVIRON["AM_MASK_2"] }
+       { line = $0
+         if (p != "") while ((i = index(line, p)) > 0) line = substr(line, 1, i-1) "********" substr(line, i+length(p))
+         if (u != "") while ((i = index(line, u)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(u))
+         print line; fflush() }'
+}
+
 if [ ! -x "$QSC_DIR/qnxsoftwarecenter_clt" ]; then
-  # shellcheck disable=SC2206
-  candidates=( $INSTALLER_GLOB )
-  if [ ! -f "${candidates[0]:-}" ]; then
-    log "ERROR: no QSC Linux installer matching $INSTALLER_GLOB (mount ~/Downloads at /installers)"; exit 1
-  fi
-  installer="${candidates[0]}"
-  log "installing QSC from $(basename "$installer") into $QSC_DIR"
+  [ -f "${AM_QSC_INSTALLER:-}" ] || die "installer ${AM_QSC_INSTALLER:-<unset>} not mounted"
+  log "installing QSC from $(basename "$AM_QSC_INSTALLER") into $QSC_DIR (persistent volume)"
   mkdir -p "$(dirname "$QSC_DIR")"
-  tmp="$(mktemp -d)"; cp "$installer" "$tmp/qsc.run"; chmod +x "$tmp/qsc.run"
-  # UNVERIFIED argument set for an unattended install; if it fails, run
-  # "$tmp/qsc.run --help" and adjust.
-  "$tmp/qsc.run" force-override disable-auto-start agree-to-license-terms "$QSC_DIR"
+  tmp="$(mktemp -d)"; cp "$AM_QSC_INSTALLER" "$tmp/qsc.run"; chmod +x "$tmp/qsc.run"
+  "$tmp/qsc.run" force-override disable-auto-start agree-to-license-terms "$QSC_DIR" 2>&1 | mask   # UNVERIFIED args
   rm -rf "$tmp"
 fi
 CLT="$QSC_DIR/qnxsoftwarecenter_clt"
-[ -x "$CLT" ] || { log "ERROR: $CLT not found after install"; exit 1; }
+[ -x "$CLT" ] || die "$CLT not found after QSC install"
 
-# ---- 2. Credentials (never echoed) -------------------------------------------
-if [ -f /secrets/myqnx.env ]; then
-  # shellcheck disable=SC1091
-  . /secrets/myqnx.env
+if [ "${AM_CLT_HELP:-0}" = 1 ]; then
+  "$CLT" -help 2>&1 | mask
+  exit 0
 fi
-if [ -z "${MYQNX_USER:-}" ]; then read -r -p "myQNX user: " MYQNX_USER; fi
-if [ -z "${MYQNX_PASSWORD:-}" ]; then read -r -s -p "myQNX password: " MYQNX_PASSWORD; echo; fi
 
-# ---- 3. Licence sync + SDP 8.0 install -----------------------------------------
-log "syncing licence keys (UNVERIFIED flags)"
-"$CLT" -syncLicenseKeys -myqnx.user="$MYQNX_USER" -myqnx.password="$MYQNX_PASSWORD" >/dev/null
-
-log "installing baseline $SDP_BASELINE into $SDP_DIR (UNVERIFIED flags)"
+log "syncing myQNX licence keys (UNVERIFIED flags)"
+"$CLT" -syncLicenseKeys -myqnx.user="$MYQNX_USER" -myqnx.password="$MYQNX_PASSWORD" 2>&1 | mask
+log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED flags)"
 "$CLT" -myqnx.user="$MYQNX_USER" -myqnx.password="$MYQNX_PASSWORD" \
-  -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" -cleanInstall
-unset MYQNX_PASSWORD
+  -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" -cleanInstall 2>&1 | mask
+unset MYQNX_PASSWORD AM_MASK_1
 
-# ---- 4. Smoke check ----------------------------------------------------------
-if [ -f "$SDP_DIR/qnxsdp-env.sh" ]; then
-  # shellcheck disable=SC1091
-  . "$SDP_DIR/qnxsdp-env.sh" >/dev/null
-  log "QNX_HOST=$QNX_HOST"
-  log "QNX_TARGET=$QNX_TARGET"
-  qcc -V 2>&1 | head -20 || true
-  command -v mkqnximage && mkqnximage --help 2>&1 | head -40 || log "mkqnximage not on PATH"
-else
-  log "ERROR: $SDP_DIR/qnxsdp-env.sh missing; install did not complete"; exit 1
-fi
+[ -f "$SDP_DIR/qnxsdp-env.sh" ] || die "$SDP_DIR/qnxsdp-env.sh missing: SDP install did not complete"
+# shellcheck disable=SC1091
+. "$SDP_DIR/qnxsdp-env.sh" >/dev/null
+log "QNX_HOST=$QNX_HOST"
+log "QNX_TARGET=$QNX_TARGET"
+qcc -V 2>&1 | head -20 || true
+if command -v mkqnximage >/dev/null; then mkqnximage --help 2>&1 | head -60; else log "mkqnximage not on PATH"; fi
 log "done"
