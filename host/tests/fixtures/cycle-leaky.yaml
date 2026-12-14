@@ -1,0 +1,12 @@
+# Same cycle, but b holds arm.move: u -> a -> b -> armgate -> arm through the cycle.
+version: 1
+cell: test-cell
+actuators:
+  arm: { device: /dev/armraw, gate: armgate, bounds: { joints: 6, min_deg: -170, max_deg: 170, max_step_deg: 15 } }
+gates:
+  armgate: { path: /dev/arm, uid: 1500, guards: arm }
+agents:
+  planner: { uid: 2001, trust: trusted, capabilities: [ "arm.move" ] }
+  u:       { uid: 2002, trust: untrusted, ingests: [ web ], capabilities: [ "send:a" ] }
+  a:       { uid: 2003, trust: trusted, capabilities: [ "send:b", "log.write" ], services: [ relay ], accepts_from: [ u, b ] }
+  b:       { uid: 2004, trust: trusted, capabilities: [ "send:a", "arm.move" ], services: [ relay ], accepts_from: [ a ] }

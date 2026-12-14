@@ -35,7 +35,7 @@ qsh() {
   local tty_flags=()
   if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-it); fi
   # The command is passed as positional args to bash -c so quoting survives.
-  docker run --rm "${tty_flags[@]}" --platform linux/amd64 \
+  docker run --rm ${tty_flags[@]+"${tty_flags[@]}"} --platform linux/amd64 \
     -v "$QNX_SDP_HOST:/root/qnx800" \
     -v "$QNX_LIC_HOST:/root/.qnx" \
     -v "$AM_REPO_ROOT:/work" \

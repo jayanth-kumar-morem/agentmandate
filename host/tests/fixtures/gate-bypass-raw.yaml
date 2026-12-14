@@ -1,0 +1,10 @@
+# driverhelper holds the RAW device (/dev/armraw) instead of going through the gate.
+version: 1
+cell: test-cell
+actuators:
+  arm: { device: /dev/armraw, gate: armgate, bounds: { joints: 6, min_deg: -170, max_deg: 170, max_step_deg: 15 } }
+gates:
+  armgate: { path: /dev/arm, uid: 1500, guards: arm }
+agents:
+  planner:      { uid: 2001, trust: trusted, capabilities: [ "arm.move" ] }
+  driverhelper: { uid: 2005, trust: trusted, capabilities: [ "dev:/dev/armraw" ] }

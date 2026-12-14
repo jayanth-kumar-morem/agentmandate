@@ -1,0 +1,217 @@
+"""mandate -- check | compile | build | graph | selftest
+
+Exit codes: 0 = manifest passes / command succeeded
+            2 = manifest REJECTED (any SCHEMA/R1-R4 violation): build refused
+            1 = usage or I/O error (file missing, build script failed, ...)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from . import compile as comp
+from . import render
+from .manifest import ManifestIOError, load_manifest
+from .reach import CheckResult, check
+
+EXIT_OK, EXIT_ERR, EXIT_REJECT = 0, 1, 2
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class _Style:
+    def __init__(self, enabled: bool):
+        self.on = enabled
+
+    def _w(self, code: str, s: str) -> str:
+        return f"\033[{code}m{s}\033[0m" if self.on else s
+
+    def red(self, s): return self._w("1;31", s)
+    def green(self, s): return self._w("1;32", s)
+    def yellow(self, s): return self._w("33", s)
+    def dim(self, s): return self._w("2", s)
+    def bold(self, s): return self._w("1", s)
+
+
+def _style(args) -> _Style:
+    want = not getattr(args, "no_color", False) and "NO_COLOR" not in os.environ
+    return _Style(want and sys.stdout.isatty())
+
+
+def _run_check(path: str) -> CheckResult:
+    return check(load_manifest(path))
+
+
+def _print_report(res: CheckResult, st: _Style, out=None) -> None:
+    out = sys.stdout if out is None else out
+    m = res.manifest
+    w = lambda s="": print(s, file=out)
+    w(f"cell: {m.cell or '?'}   agents: {len(m.agents)}   gates: {len(m.gates)}   actuators: {len(m.actuators)}"
+      f"   ({m.filename}, sha256 {m.sha256[:12]})")
+    if res.ok:
+        w(st.green("PASS") + " - no untrusted agent can reach an actuator through any declared chain")
+    else:
+        n = len(res.errors)
+        w(st.red(f"REJECTED - {n} violation{'s' if n != 1 else ''}, build refused"))
+    for i in res.errors:
+        w()
+        w(st.red(f"[{i.rule}]") + f" {i.message}")
+        w("     " + st.dim(i.location(m.filename)))
+        for p in i.paths:
+            w("     " + st.red(p.ascii()))
+        if i.hint:
+            w("     fix: " + i.hint)
+    for i in res.warnings:
+        w(st.yellow("[warning] ") + i.message + "  " + st.dim(i.location(m.filename)))
+    if res.ok or not any(e.rule == "SCHEMA" for e in res.errors):
+        w()
+        w("reachability (exhaustive over the declared manifest):")
+        reach = res.reach_summary()
+        width = max((len(a) for a in m.agents), default=0)
+        for ag in sorted(m.agents.values(), key=lambda a: a.uid):
+            tag = "untrusted" if ag.untrusted else "trusted"
+            acts = [n for n in reach[ag.name] if n in m.actuators]
+            r = ", ".join(reach[ag.name]) or "nothing"
+            mark = ""
+            if ag.untrusted:
+                mark = st.red("  <- reaches actuator") if acts else st.green("  ok: no actuator")
+            w(f"  {ag.name:<{width}}  uid {ag.uid:<5} {tag:<9}  reaches: {r}{mark}")
+        for g, rows in res.allow_table().items():
+            who = ", ".join(f"{a}(uid {m.agents[a].uid})" for a, _ in rows) or "nobody"
+            w(f"  gate {g} allow table: {who}")
+
+
+def cmd_check(args) -> int:
+    st = _style(args)
+    res = _run_check(args.manifest)
+    if args.json:
+        print(json.dumps(res.to_dict(), indent=2, sort_keys=True))
+    else:
+        _print_report(res, st)
+    if not args.no_graph:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "graph.svg").write_text(render.svg(res), encoding="utf-8")
+        (out / "graph.html").write_text(render.html(res), encoding="utf-8")
+        if not args.json:
+            print()
+            print(f"graph: {out / 'graph.html'}" + ("  (witness path drawn in red)" if not res.ok else ""))
+    return EXIT_OK if res.ok else EXIT_REJECT
+
+
+def cmd_compile(args) -> int:
+    st = _style(args)
+    res = _run_check(args.manifest)
+    if not res.ok:
+        _print_report(res, st, out=sys.stderr)
+        removed = comp.clear_enforcement_files(args.out)
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "graph.svg").write_text(render.svg(res), encoding="utf-8")
+        (out / "graph.html").write_text(render.html(res), encoding="utf-8")
+        print(st.red("compile refused: manifest rejected; no enforcement artefacts written"), file=sys.stderr)
+        if removed:
+            print("removed stale: " + ", ".join(removed), file=sys.stderr)
+        print(f"graph: {out / 'graph.html'}", file=sys.stderr)
+        return EXIT_REJECT
+    c = comp.compile_result(res, bin_dir=args.bin_dir, gen_dir=args.gen_dir)
+    written = comp.write(c, args.out)
+    print(f"mandate compile {args.manifest} -> {args.out}/   " + st.green("check PASS"))
+    for line in c.summary:
+        print("  " + line)
+    print("wrote:")
+    for p in written:
+        print(f"  {p}  ({Path(p).stat().st_size} bytes)")
+    return EXIT_OK
+
+
+def cmd_build(args) -> int:
+    rc = cmd_compile(args)
+    if rc != EXIT_OK:
+        print(_style(args).red("build refused: no image produced"), file=sys.stderr)
+        return rc
+    script = REPO_ROOT / "scripts" / "build_image.sh"
+    if not script.exists():
+        print(f"error: {script} does not exist yet (image build lands in step B3/B4)", file=sys.stderr)
+        return EXIT_ERR
+    cmd = ["bash", str(script), "--arch", args.arch, "--generated", str(Path(args.out).resolve())]
+    print("+ " + " ".join(cmd))
+    r = subprocess.run(cmd, cwd=REPO_ROOT)
+    return EXIT_OK if r.returncode == 0 else EXIT_ERR
+
+
+def cmd_graph(args) -> int:
+    res = _run_check(args.manifest)
+    if args.ascii:
+        print(render.ascii_graph(res))
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "graph.svg").write_text(render.svg(res), encoding="utf-8")
+    (out / "graph.html").write_text(render.html(res), encoding="utf-8")
+    print(f"graph: {out / 'graph.svg'}  {out / 'graph.html'}  ({'PASS' if res.ok else 'REJECTED'})")
+    return EXIT_OK
+
+
+def cmd_selftest(args) -> int:
+    from .selftest import run
+    ok, lines = run()
+    for line in lines:
+        print(line)
+    return EXIT_OK if ok else EXIT_ERR
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="mandate", description="AgentMandate: one capability manifest, checked on the "
+                                "host for hidden agent->actuator paths, compiled into QNX run-time enforcement.")
+    p.add_argument("--version", action="version", version=f"mandate {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(sp, out=True):
+        sp.add_argument("manifest", help="cell manifest (YAML, schema v1)")
+        sp.add_argument("--no-color", action="store_true", help="disable ANSI colour")
+        if out:
+            sp.add_argument("--out", default="generated", help="output directory (default: generated)")
+
+    sp = sub.add_parser("check", help="check a manifest; exit 2 and draw the witness path if rejected")
+    common(sp)
+    sp.add_argument("--json", action="store_true", help="machine-readable report on stdout")
+    sp.add_argument("--no-graph", action="store_true", help="do not write graph.svg/graph.html")
+    sp.set_defaults(fn=cmd_check)
+
+    for name, fn, hlp in (("compile", cmd_compile, "check, then emit generated/ artefacts"),
+                          ("build", cmd_build, "check + compile + scripts/build_image.sh")):
+        sp = sub.add_parser(name, help=hlp)
+        common(sp)
+        sp.add_argument("--bin-dir", default="target/build/x86_64",
+                        help="where target binaries live, as written into buildfile.snippet")
+        sp.add_argument("--gen-dir", default="generated",
+                        help="where generated tables live, as written into buildfile.snippet")
+        if name == "build":
+            sp.add_argument("--arch", default="x86_64", choices=["x86_64", "aarch64le"])
+        sp.set_defaults(fn=fn)
+
+    sp = sub.add_parser("graph", help="write graph.svg/graph.html (works for rejected manifests too)")
+    common(sp)
+    sp.add_argument("--ascii", action="store_true", help="also print the graph as text")
+    sp.set_defaults(fn=cmd_graph)
+
+    sp = sub.add_parser("selftest", help="run the built-in host self-test (no files needed)")
+    sp.set_defaults(fn=cmd_selftest)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.fn(args)
+    except ManifestIOError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_ERR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

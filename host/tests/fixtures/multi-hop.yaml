@@ -1,0 +1,13 @@
+# 4-agent relay chain: u -> r1 -> r2 -> r3(arm.move) -> armgate -> arm (5 edges).
+version: 1
+cell: test-cell
+actuators:
+  arm: { device: /dev/armraw, gate: armgate, bounds: { joints: 6, min_deg: -170, max_deg: 170, max_step_deg: 15 } }
+gates:
+  armgate: { path: /dev/arm, uid: 1500, guards: arm }
+agents:
+  planner: { uid: 2001, trust: trusted,   capabilities: [ "arm.move" ] }
+  u:       { uid: 2002, trust: untrusted, capabilities: [ "send:r1" ] }
+  r1:      { uid: 2003, trust: trusted,   capabilities: [ "send:r2" ],   services: [ relay ], accepts_from: [ u ] }
+  r2:      { uid: 2004, trust: trusted,   capabilities: [ "send:r3" ],   services: [ relay ], accepts_from: [ r1 ] }
+  r3:      { uid: 2005, trust: trusted,   capabilities: [ "arm.move" ],  services: [ relay ], accepts_from: [ r2 ] }

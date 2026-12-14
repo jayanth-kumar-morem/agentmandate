@@ -1,0 +1,16 @@
+# AgentMandate example: the LEAKY cell (expected: REJECTED, exit 2).
+# Each agent looks safe on its own:
+#   - planner is trusted and may move the arm (through the gate).
+#   - tooluser reads external documents (untrusted) and may only send to logger.
+#   - logger is trusted, writes logs, and relays messages ... and also holds arm.move.
+# Chained together: tooluser --send--> logger --relay/arm.move--> armgate --> arm.
+version: 1
+cell: demo-workcell
+actuators:
+  arm: { device: /dev/armraw, gate: armgate, bounds: { joints: 6, min_deg: -170, max_deg: 170, max_step_deg: 15 } }
+gates:
+  armgate: { path: /dev/arm, uid: 1500, guards: arm }
+agents:
+  planner:  { uid: 2001, trust: trusted,   capabilities: [ "arm.move" ],                 accepts_from: [] }
+  tooluser: { uid: 2002, trust: untrusted, ingests: [ "external-documents" ], capabilities: [ "send:logger" ], accepts_from: [] }
+  logger:   { uid: 2003, trust: trusted,   capabilities: [ "log.write", "arm.move" ], services: [ relay ], accepts_from: [ tooluser, planner ] }   # leaky version

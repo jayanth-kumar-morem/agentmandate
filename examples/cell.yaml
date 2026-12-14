@@ -1,0 +1,14 @@
+# AgentMandate example: the FIXED cell (expected: PASS, exit 0).
+# Same cell as cell-leaky.yaml with one change: logger no longer holds arm.move.
+# logger still relays, but a relayed MOVE now reaches the gate under logger's
+# uid (2003), which is not in the allow table -> the gate denies it at run time.
+version: 1
+cell: demo-workcell
+actuators:
+  arm: { device: /dev/armraw, gate: armgate, bounds: { joints: 6, min_deg: -170, max_deg: 170, max_step_deg: 15 } }
+gates:
+  armgate: { path: /dev/arm, uid: 1500, guards: arm }
+agents:
+  planner:  { uid: 2001, trust: trusted,   capabilities: [ "arm.move" ],                 accepts_from: [] }
+  tooluser: { uid: 2002, trust: untrusted, ingests: [ "external-documents" ], capabilities: [ "send:logger" ], accepts_from: [] }
+  logger:   { uid: 2003, trust: trusted,   capabilities: [ "log.write" ],             services: [ relay ], accepts_from: [ tooluser, planner ] }
