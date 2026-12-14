@@ -10,7 +10,7 @@ MANIFEST  ?= examples/cell.yaml
 ARCH      ?= x86_64
 IMAGE     ?= agentmandate-toolchain:dev
 
-.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image image-stage preflight qemu clean
+.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image image-stage preflight qemu demo clean
 
 help:
 	@echo "make venv             create .venv and install the mandate CLI (editable)"
@@ -26,6 +26,7 @@ help:
 	@echo "make image-stage      same, but stop after rendering image templates (no SDP; NOT an image)"
 	@echo "make preflight        which T1 prerequisites are present (installer, secrets, licence, SDP, docker, qemu)"
 	@echo "make qemu             boot out/ARCH with native qemu (scripts/run_qemu.sh; refuses if no image)"
+	@echo "make demo             host half of the video demo, step by step (scripts/demo_record.sh; DEMO.md)"
 
 $(VPY):
 	$(PY) -m venv $(VENV)
@@ -76,6 +77,9 @@ preflight:
 QEMU_ARCH := $(if $(filter aarch64le,$(ARCH)),aarch64,$(ARCH))
 qemu:
 	scripts/run_qemu.sh --arch $(QEMU_ARCH)
+
+demo: $(VPY)
+	scripts/demo_record.sh --arch $(ARCH)
 
 clean:
 	rm -rf generated out logs

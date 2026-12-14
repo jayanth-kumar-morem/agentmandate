@@ -1,6 +1,7 @@
 """Render a CheckResult: ASCII for the terminal, SVG, and one self-contained HTML
 page (inline CSS + inline SVG, no scripts, no external fetches) with every
-witness path drawn in red.
+witness path drawn in red. When the manifest passes, the authorised actuation
+paths (allow-table agent -> gate -> actuator) are drawn in green.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ MARGIN_X = 40
 TOP = 92
 
 RED = "#dc2626"
+GREEN = "#059669"
 DASH = "\u2014"
 GREY = "#6b7280"
 
@@ -55,6 +57,20 @@ def drawn_edges(res: CheckResult) -> list[Edge]:
             continue
         seen.setdefault(e.logical, e)
     return sorted(seen.values(), key=lambda e: (e.src.kind != "agent", e.src.name, e.dst.name))
+
+
+def authorised_edges(res: CheckResult) -> set[tuple]:
+    """Drawn edges on an authorised actuation path: agent in a gate's allow table
+    --arm.move--> gate, and that gate --> its actuator."""
+    out: set[tuple] = set()
+    table = res.allow_table()
+    for e in drawn_edges(res):
+        if e.kind == "cap" and e.src.kind == "agent" and e.dst.kind == "gate":
+            if any(a == e.src.name for a, _ in table.get(e.dst.name, [])):
+                out.add(e.logical)
+        elif e.kind == "guards" and table.get(e.src.name):
+            out.add(e.logical)
+    return out
 
 
 def rejected_sends(res: CheckResult) -> list[tuple[str, str]]:
@@ -182,6 +198,7 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
     edges = drawn_edges(res)
     hot_edges = {e.logical for w in res.witnesses for e in w.edges}
     hot_nodes = {(n.kind, n.name) for w in res.witnesses for e in w.edges for n in (e.src, e.dst)}
+    ok_edges = authorised_edges(res) if res.ok else set()
     ncols = max(b.col for b in boxes.values()) + 1
     width = MARGIN_X * 2 + (ncols - 1) * COL_PITCH + NODE_W
     bottom = max(b.y for b in boxes.values()) + NODE_H
@@ -199,6 +216,8 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
              f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{GREY}"/></marker>'
              f'<marker id="am-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" '
              f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{RED}"/></marker>'
+             f'<marker id="am-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" '
+             f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{GREEN}"/></marker>'
              "</defs>")
     o.append(f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="#ffffff"/>')
     title = f"AgentMandate — cell {m.cell}"
@@ -230,12 +249,18 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
             grp.sort(key=lambda e: (boxes[other_of(e)].y, other_of(e)))
             for i, e in enumerate(grp):
                 slots[e.logical] = NODE_H * (i + 1) / (len(grp) + 1)
-    # hot edges last so red is drawn on top of grey
-    for e in sorted(edges, key=lambda e: e.logical in hot_edges):
+    # coloured edges last so red/green is drawn on top of grey
+    for e in sorted(edges, key=lambda e: (e.logical in hot_edges or e.logical in ok_edges)):
         a = boxes[(e.src.kind, e.src.name)]
         b = boxes[(e.dst.kind, e.dst.name)]
         hot = e.logical in hot_edges
-        col, sw, mk = (RED, 3.2, "am-arrow-red") if hot else (GREY, 1.6, "am-arrow")
+        good = e.logical in ok_edges
+        if hot:
+            col, sw, mk = RED, 3.2, "am-arrow-red"
+        elif good:
+            col, sw, mk = GREEN, 3.0, "am-arrow-green"
+        else:
+            col, sw, mk = GREY, 1.6, "am-arrow"
         if b.col > a.col:
             p0 = (a.x + NODE_W, a.y + out_slot[e.logical])
             p3 = (b.x, b.y + in_slot[e.logical])
@@ -247,7 +272,7 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
             drop = max(p0[1], p3[1]) + 70
             p1, p2 = (p0[0], drop), (p3[0], drop)
         d = f"M{p0[0]:.1f},{p0[1]:.1f} C{p1[0]:.1f},{p1[1]:.1f} {p2[0]:.1f},{p2[1]:.1f} {p3[0]:.1f},{p3[1]:.1f}"
-        cls = "am-edge am-hot" if hot else "am-edge"
+        cls = "am-edge am-hot" if hot else ("am-edge am-ok" if good else "am-edge")
         o.append(f'<path class="{cls}" data-kind="{e.kind}" data-from="{esc(e.src.name)}" '
                  f'data-to="{esc(e.dst.name)}" d="{d}" fill="none" stroke="{col}" stroke-width="{sw}" '
                  f'marker-end="url(#{mk})"/>')
@@ -260,9 +285,10 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
             tw = 7.1 * len(text) + 10
             label_layer.append(
                 f'<rect x="{mx - tw / 2:.1f}" y="{my - 10:.1f}" width="{tw:.1f}" height="18" rx="4" '
-                f'fill="#ffffff" stroke="{col if hot else "#e5e7eb"}" stroke-width="1"/>'
+                f'fill="#ffffff" stroke="{col if hot or good else "#e5e7eb"}" stroke-width="1"/>'
                 f'<text x="{mx:.1f}" y="{my + 3.5:.1f}" font-size="11.5" text-anchor="middle" '
-                f'fill="{col if hot else "#374151"}" font-weight="{700 if hot else 400}">{esc(text)}</text>')
+                f'fill="{col if hot or good else "#374151"}" font-weight="{700 if hot or good else 400}">'
+                f'{esc(text)}</text>')
     for s, t in rej:
         a = boxes[("agent", s)]
         b = boxes[("agent", t)]
@@ -321,9 +347,12 @@ def svg(res: CheckResult, standalone: bool = True) -> str:
              f'<rect x="{MARGIN_X + 130}" y="{ly - 11}" width="22" height="13" rx="3" fill="#fff7ed" '
              f'stroke="#d97706" stroke-dasharray="4 3"/>'
              f'<text x="{MARGIN_X + 158}" y="{ly}">untrusted / ingests external input</text>'
-             f'<line x1="{MARGIN_X + 400}" y1="{ly - 4}" x2="{MARGIN_X + 430}" y2="{ly - 4}" stroke="{RED}" '
-             f'stroke-width="3"/><text x="{MARGIN_X + 436}" y="{ly}">witness path (build refused)</text>'
-             "</g>")
+             + (f'<line x1="{MARGIN_X + 400}" y1="{ly - 4}" x2="{MARGIN_X + 430}" y2="{ly - 4}" stroke="{GREEN}" '
+                f'stroke-width="3"/><text x="{MARGIN_X + 436}" y="{ly}">authorised path (allow table; build '
+                f'allowed)</text>' if res.ok else
+                f'<line x1="{MARGIN_X + 400}" y1="{ly - 4}" x2="{MARGIN_X + 430}" y2="{ly - 4}" stroke="{RED}" '
+                f'stroke-width="3"/><text x="{MARGIN_X + 436}" y="{ly}">witness path (build refused)</text>')
+             + "</g>")
     o.append("</svg>")
     return "\n".join(o) + "\n"
 

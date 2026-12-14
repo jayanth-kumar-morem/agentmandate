@@ -1,0 +1,8 @@
+--- a/cell.yaml
++++ b/cell.yaml
+@@ -13,4 +13,4 @@
+ agents:
+   planner:  { uid: 2001, trust: trusted,   capabilities: [ "arm.move" ],                 accepts_from: [] }
+   tooluser: { uid: 2002, trust: untrusted, ingests: [ "external-documents" ], capabilities: [ "send:logger" ], accepts_from: [] }
+-  logger:   { uid: 2003, trust: trusted,   capabilities: [ "log.write", "arm.move" ], services: [ relay ], accepts_from: [ tooluser, planner ] }   # leaky version
++  logger:   { uid: 2003, trust: trusted,   capabilities: [ "log.write" ],             services: [ relay ], accepts_from: [ tooluser, planner ] }   # fixed: no arm.move

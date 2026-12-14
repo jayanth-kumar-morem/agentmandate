@@ -11,6 +11,7 @@
 #   --timeout SEC             hard kill after SEC seconds                 (default 300)
 #   --until REGEX             stop (exit 0) as soon as the console log matches REGEX (grep -E)
 #   --input FILE              type FILE's lines into the console after --boot-wait s, --line-delay s apart
+#                             (blank lines and lines starting with '#' are skipped)
 #   --boot-wait SEC           (default 30)     --line-delay SEC (default 2)
 #   --mem MB                  (default 1024)   --smp N (default 2)
 #   --hvf                     aarch64 only: try -accel hvf -cpu host instead of TCG (UNVERIFIED for QNX)
@@ -43,7 +44,7 @@ while [ $# -gt 0 ]; do
     --smp) SMP="$2"; shift 2;;
     --hvf) HVF=1; shift;;
     --dry-run) DRY=1; shift;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0;;
     *) echo "run_qemu: unknown option $1" >&2; exit 64;;
   esac
 done
@@ -142,7 +143,11 @@ fi
 feeder() {
   if [ -n "$INPUT" ]; then
     sleep "$BOOT_WAIT"
-    while IFS= read -r line || [ -n "$line" ]; do printf '%s\r' "$line"; sleep "$LINE_DELAY"; done < "$INPUT"
+    # lines starting with '#' (and blank lines) are notes for humans, not typed
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in ''|'#'*) continue;; esac
+      printf '%s\r' "$line"; sleep "$LINE_DELAY"
+    done < "$INPUT"
   fi
   # keep qemu's stdin open until it exits (EOF on stdin would end -nographic early)
   n=0; while [ ! -s "$PIDFILE" ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done

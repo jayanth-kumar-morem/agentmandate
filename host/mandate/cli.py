@@ -173,7 +173,21 @@ def cmd_graph(args) -> int:
     (out / "graph.svg").write_text(render.svg(res), encoding="utf-8")
     (out / "graph.html").write_text(render.html(res), encoding="utf-8")
     print(f"graph: {out / 'graph.svg'}  {out / 'graph.html'}  ({'PASS' if res.ok else 'REJECTED'})")
+    if args.open:
+        _open_in_browser(out / "graph.html")
     return EXIT_OK
+
+
+def _open_in_browser(path: Path) -> None:
+    """Open a local file in the default browser. AM_NO_OPEN=1 only prints the URI
+    (tests, headless runs, scripted demo dry-runs)."""
+    uri = path.resolve().as_uri()
+    if os.environ.get("AM_NO_OPEN"):
+        print(f"open: {uri}  (AM_NO_OPEN set; not launching a browser)")
+        return
+    import webbrowser
+    ok = webbrowser.open(uri)
+    print(f"open: {uri}" + ("" if ok else "  (no browser found; open it manually)"))
 
 
 def cmd_selftest(args) -> int:
@@ -223,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("graph", help="write graph.svg/graph.html (works for rejected manifests too)")
     common(sp)
     sp.add_argument("--ascii", action="store_true", help="also print the graph as text")
+    sp.add_argument("--open", action="store_true", help="open graph.html in the default browser")
     sp.set_defaults(fn=cmd_graph)
 
     sp = sub.add_parser("selftest", help="run the built-in host self-test (no files needed)")
