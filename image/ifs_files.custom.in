@@ -1,7 +1,7 @@
 # AgentMandate IFS content -- rendered by image/assemble.sh from generated/ (mandate compile).
 # Do not edit the rendered copy; edit image/ifs_files.custom.in or the manifest.
-# UNVERIFIED (T1/B3): that mkqnximage picks this up as local/snippets/ifs_files.custom,
-# and that its default qemu image already contains sh, on, waitfor and slogger2.
+# Verified in B3: mkqnximage picks this up as local/snippets/ifs_files.custom, and its
+# default qemu image already contains sh, on, waitfor and slogger2.
 # ---- from generated/buildfile.snippet (paths made absolute) ----
 @AM_BUILDFILE_SNIPPET@
 # ---- fixed demo pieces ----

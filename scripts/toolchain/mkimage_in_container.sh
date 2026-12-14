@@ -4,10 +4,10 @@
 #
 # usage: mkimage_in_container.sh --arch x86_64|aarch64le --src <image-src dir> --dest <out/<arch> dir>
 #
-# UNVERIFIED (T1 reads `mkqnximage --help` and fixes these):
-#   - default flags "--type=qemu --arch=<arch> --build"  (override: MKQNXIMAGE_ARGS="...")
-#   - that mkqnximage reads local/snippets/{ifs_files,post_start}.custom from its cwd
-#   - output file names under ./output (ifs*.bin / disk images)
+# Verified with SDP 8.0 (T1e/B3): mkqnximage reads local/snippets/{ifs_files,post_start}.custom
+# from its cwd and writes output/ifs.bin + output/disk-qemu(.vmdk). Default flags
+# "--type=qemu --arch=<arch> --build --ssh-ident=none --noprompt" (override: MKQNXIMAGE_ARGS);
+# --ssh-ident=none/--noprompt stop mkqnximage from asking for an ssh key (see --help).
 set -euo pipefail
 
 ARCH=""; SRC=""; DEST=""
@@ -32,7 +32,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK"
 cp -R "$SRC/local" "$WORK/"
 cd "$WORK"
-ARGS="${MKQNXIMAGE_ARGS:---type=qemu --arch=$ARCH --build}"
+ARGS="${MKQNXIMAGE_ARGS:---type=qemu --arch=$ARCH --build --ssh-ident=none --noprompt}"
 echo "[mkimage] cwd=$WORK"
 echo "[mkimage] mkqnximage $ARGS"
 # shellcheck disable=SC2086

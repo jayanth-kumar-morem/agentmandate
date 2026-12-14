@@ -7,8 +7,8 @@
 # Output: target/build/<arch>/{armsim,armgate,planner,tooluser,logger,am_selftest}
 # (the default --bin-dir of `mandate compile` is target/build/x86_64).
 #
-# UNVERIFIED until T1: the qcc variant names (-Vgcc_ntox86_64 / -Vgcc_ntoaarch64le
-# are the documented SDP 7.x/8.0 names) and whether slog2 needs -lslog2 on 8.0.
+# Verified with SDP 8.0 qcc (B3): the variants gcc_ntox86_64 / gcc_ntoaarch64le, and armgate
+# links slog2 with -lslog2. x86_64 builds with no warnings; aarch64le not built in B3.
 #
 # Host-only targets (no SDP needed, never shipped):
 #   make -C target host-test     build + run the portable table/sha256 test with cc

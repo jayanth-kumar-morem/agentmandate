@@ -98,7 +98,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
         return status;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
-    nbytes = _IO_WRITE_GET_NBYTES(msg);                 /* UNVERIFIED macro name in 8.0 */
+    nbytes = _IO_WRITE_GET_NBYTES(msg);                 /* SDP 8.0 macro (B3: compiles, writes work) */
 
     /* identity first: kernel-supplied, never taken from the message body */
     if (am_client_creds(ctp->info.scoid, &cr) == -1)
@@ -129,7 +129,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     g.applied++;
     print_arm(&req, &cr);
 
-    _IO_SET_WRITE_NBYTES(ctp, nbytes);                  /* UNVERIFIED macro name in 8.0 */
+    _IO_SET_WRITE_NBYTES(ctp, nbytes);                  /* SDP 8.0 macro (B3: compiles, writes work) */
     return EOK;
 }
 

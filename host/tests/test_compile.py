@@ -46,7 +46,7 @@ def test_accepts_from_tbl(compiled):
 def test_startup_launches_each_agent_under_its_uid(compiled):
     s = compiled.files["startup-agents.sh"]
     assert s.startswith("#!/bin/sh\n")
-    assert "UNVERIFIED" in s
+    assert "Verified on QNX 8.0" in s and "UNVERIFIED" not in s
     for uid, name in ((2001, "planner"), (2002, "tooluser"), (2003, "logger")):
         assert f"on -u {uid}:{uid} /proc/boot/{name}" in s
     assert "/proc/boot/armsim -d /dev/armraw -o 1500:1500 -m 0600" in s

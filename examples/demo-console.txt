@@ -4,6 +4,7 @@
 # these commands run after --boot-wait seconds.
 uname -a
 ls -l /dev/arm /dev/armraw
-# UNVERIFIED (T1/B3): the pidin format letters for pid / uid / name. Fallback: plain `pidin`.
+ls -l /proc/boot/allow.tbl /proc/boot/accepts_from.tbl
+# pidin format letters %a pid, %U uid, %N name (checked on the B3 console).
 pidin -F "%a %U %N"
 echo AM-DEMO-""END

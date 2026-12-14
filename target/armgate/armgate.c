@@ -82,9 +82,9 @@ static int g_slog_ok;
 
 static void slog_init(void)
 {
-    /* UNVERIFIED: slog2_buffer_set_config_t field names / slog2_register() flags
-     * in QNX 8.0 <sys/slog2.h>; link with -lslog2. If slogger2 is not running,
-     * registration fails and we continue with console logging only. */
+    /* slog2_buffer_set_config_t / slog2_register() as in QNX 8.0 <sys/slog2.h>, link with
+     * -lslog2 (B3: compiles, and no registration warning on the boot console). If slogger2 is
+     * not running, registration fails and we continue with console logging only. */
     slog2_buffer_set_config_t cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.buffer_set_name = "armgate";
@@ -192,7 +192,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
         return status;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
-    nbytes = _IO_WRITE_GET_NBYTES(msg);                 /* UNVERIFIED macro name in 8.0 */
+    nbytes = _IO_WRITE_GET_NBYTES(msg);                 /* SDP 8.0 macro (B3: compiles, writes work) */
 
     /* who is asking: from the kernel, per message -- not from the request body */
     if (am_client_creds(ctp->info.scoid, &cr) == -1) {
@@ -208,7 +208,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     status = judge(&cr, &req);
     if (status != 0)
         return status;
-    _IO_SET_WRITE_NBYTES(ctp, nbytes);                  /* UNVERIFIED macro name in 8.0 */
+    _IO_SET_WRITE_NBYTES(ctp, nbytes);                  /* SDP 8.0 macro (B3: compiles, writes work) */
     return EOK;
 }
 
@@ -222,7 +222,7 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
         return status;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
         return ENOSYS;
-    nbytes = _IO_READ_GET_NBYTES(msg);                  /* UNVERIFIED macro name in 8.0 */
+    nbytes = _IO_READ_GET_NBYTES(msg);                  /* SDP 8.0 macro (B3: compiles, writes work) */
 
     n = snprintf(text, sizeof text, "gate=%s actuator=%s joints=%d allow=%lu deny=%lu pos=",
                  g.tbl.gate.gate, g.tbl.gate.actuator, g.tbl.gate.joints, g.nallow, g.ndeny);

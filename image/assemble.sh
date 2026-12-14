@@ -12,8 +12,8 @@
 #                    build_image.sh renders on the Mac but mkifs runs in the container (/work/...)
 #
 # Output (in --out):
-#   local/snippets/ifs_files.custom   mkqnximage snippet route   (UNVERIFIED name, T1/B3)
-#   local/snippets/post_start.custom  mkqnximage snippet route   (UNVERIFIED name, T1/B3)
+#   local/snippets/ifs_files.custom   mkqnximage snippet route   (verified in T1e/B3)
+#   local/snippets/post_start.custom  mkqnximage snippet route   (verified in T1e/B3)
 #   agentmandate.build                same IFS lines, for a hand-written mkifs buildfile
 #   am-post-start.sh                  boot hook placed in the IFS
 #

@@ -90,7 +90,7 @@ agents:
 
 | Manifest says | Host, before boot (`host/mandate`) | QNX, at run time (`target/`, generated/) |
 |---|---|---|
-| `uid:` per agent | R3: unique, ≥ 1000, not the gate uid | `startup-agents.sh` launches each agent with `on -u uid:gid` (UNVERIFIED syntax, T1) — one process, one uid |
+| `uid:` per agent | R3: unique, ≥ 1000, not the gate uid | `startup-agents.sh` launches each agent with `on -u uid:gid` (checked on the B3 console with `pidin`) — one process, one uid |
 | `trust`, `ingests` | R1: no untrusted/ingesting agent may reach an actuator by any chain | — (decided at build time; the image never contains a leaky cell) |
 | `capabilities: [arm.move]` | edge agent → gate; R4: allowed agents must be trusted and hold `arm.move` directly | `allow.tbl` row `allow armgate 2001 2001 planner move`; armgate looks up the **kernel-supplied** caller uid |
 | `send:X` + `X.accepts_from` + `services: [relay]` | a send edge exists when the receiver accepts it; relay propagates the sender's reach to the relay's own capabilities (confused deputy) | `accepts_from.tbl`; logger checks the sender uid from the kernel and drops undeclared senders; a relayed MOVE reaches the gate under the logger's own uid |
@@ -104,15 +104,14 @@ agents:
   `/dev/arm`, `armsim` serves `/dev/armraw`. Agents use plain `open()`/`write()`.
 - **Kernel-supplied client credentials**: in the resource manager's `io_write` handler the
   gate asks the kernel who sent this message (`ConnectClientInfo(ctp->info.scoid, ...)`,
-  wrapped in `am_client_creds()` in `target/common/am_qnx.h`; exact 8.0 signature
-  UNVERIFIED until T1). The request body carries no identity field the gate would trust.
+  wrapped in `am_client_creds()` in `target/common/am_qnx.h`; checked on QNX 8.0 in B3). The request body carries no identity field the gate would trust.
 - **Native message passing** (`name_attach` / `name_open` / `MsgSend` / `MsgReceive` /
   `MsgReply`): the logger's `am_logger` channel, used for LOG and RELAY messages.
 - **Process isolation with per-process identity**: each agent is its own process with its
   own uid/gid; device nodes use ordinary owner/mode permissions (`/dev/armraw` 0600).
 - **Boot-image customisation**: `mkqnximage` with generated snippets (`image/assemble.sh`)
   puts the binaries, `allow.tbl` (owner 1500, 0400), `accepts_from.tbl`,
-  `doc-injected.txt` and the startup script into the IFS. Snippet route UNVERIFIED until T1.
+  `doc-injected.txt` and the startup script into the IFS. Snippet route checked in B3.
 - **slog2**: every gate decision is also written to slog2 (`slog_init()` / `logline()` in
   `armgate.c`).
 
@@ -164,7 +163,7 @@ make preflight         # yes/no for: installer, secrets file, ~/.qnx licence, ~/
    scripts/toolchain/env.sh qcc -V              # qcc inside the amd64 container
    ```
    Output is masked (user → `<myqnx-user>`, password → `********`) and teed to
-   `logs/install_sdp-<ts>.log`. Installer and CLT flags are UNVERIFIED until T1.
+   `logs/install_sdp-<ts>.log`. The CLT flags were checked in T1; the QSC installer arguments are still UNVERIFIED.
 
 ### 4. Build the image from the manifest
 
@@ -258,9 +257,9 @@ See [DEMO.md](DEMO.md) for the shot list.
 - **No security policy (secpol) is used.** Isolation here is uids, device permissions, and
   the gate's credential check.
 - **No real robot.** The arm is `armsim`, a simulated 6-joint arm that prints its state.
-- **UNVERIFIED APIs.** Several QNX 8.0 details (exact `ConnectClientInfo` signature, write
-  nbytes macros, `on -u`, `waitfor`, mkqnximage flags and snippet names, installer/CLT
-  flags) are marked UNVERIFIED in the code until checked against the real SDP in T1.
+- **UNVERIFIED items.** Most QNX 8.0 details were checked against the real SDP and boot
+  console in T1/B3. Still marked UNVERIFIED in the code: the `ConnectClientInfoExt` build
+  variant, the aarch64 QEMU command, `--hvf`, and the QSC installer arguments.
 - **Related work, not our results.** The papers below inspired the direction; none of their
   numbers are ours.
 

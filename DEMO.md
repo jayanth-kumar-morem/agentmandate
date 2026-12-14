@@ -118,7 +118,8 @@ QNX half (typed into the console by `run_qemu.sh --input examples/demo-console.t
 ```sh
 uname -a
 ls -l /dev/arm /dev/armraw
-pidin -F "%a %U %N"        # UNVERIFIED format letters (T1/B3); fallback: pidin
+ls -l /proc/boot/allow.tbl /proc/boot/accepts_from.tbl
+pidin -F "%a %U %N"        # pid, uid, name
 echo AM-DEMO-""END         # lets run_qemu.sh stop cleanly (--until AM-DEMO-END)
 ```
 
