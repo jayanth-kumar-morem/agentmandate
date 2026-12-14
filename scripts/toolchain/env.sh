@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# AgentMandate toolchain wrapper.
+#
+# Two ways to use it:
+#   source scripts/toolchain/env.sh      # defines the shell function `qsh`
+#   qsh qcc -V                           # runs a command in the amd64 container with
+#                                        # qnxsdp-env.sh sourced
+# or directly:
+#   scripts/toolchain/env.sh qcc -V
+#
+# Mounts (nothing secret is copied into the image or the repo):
+#   $QNX_SDP_HOST  (default ~/qnx800) -> /root/qnx800   SDP 8.0 install
+#   $QNX_LIC_HOST  (default ~/.qnx)   -> /root/.qnx     myQNX licence store
+#   repo root                          -> /work
+#
+# Env knobs: AM_TOOLCHAIN_IMAGE (default agentmandate-toolchain:dev)
+
+_am_env_repo_root() {
+  local here
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  (cd "$here/../.." && pwd)
+}
+
+AM_REPO_ROOT="${AM_REPO_ROOT:-$(_am_env_repo_root)}"
+AM_TOOLCHAIN_IMAGE="${AM_TOOLCHAIN_IMAGE:-agentmandate-toolchain:dev}"
+QNX_SDP_HOST="${QNX_SDP_HOST:-$HOME/qnx800}"
+QNX_LIC_HOST="${QNX_LIC_HOST:-$HOME/.qnx}"
+
+qsh() {
+  if [ "$#" -eq 0 ]; then
+    echo "usage: qsh <command...>   (runs inside $AM_TOOLCHAIN_IMAGE with qnxsdp-env.sh sourced)" >&2
+    return 64
+  fi
+  mkdir -p "$QNX_SDP_HOST" "$QNX_LIC_HOST"
+  local tty_flags=()
+  if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-it); fi
+  # The command is passed as positional args to bash -c so quoting survives.
+  docker run --rm "${tty_flags[@]}" --platform linux/amd64 \
+    -v "$QNX_SDP_HOST:/root/qnx800" \
+    -v "$QNX_LIC_HOST:/root/.qnx" \
+    -v "$AM_REPO_ROOT:/work" \
+    -w /work \
+    "$AM_TOOLCHAIN_IMAGE" \
+    bash -c '
+      if [ -f /root/qnx800/qnxsdp-env.sh ]; then
+        # shellcheck disable=SC1091
+        . /root/qnx800/qnxsdp-env.sh >/dev/null
+      else
+        echo "[qsh] warning: /root/qnx800/qnxsdp-env.sh not found (SDP not installed yet?)" >&2
+      fi
+      exec "$@"
+    ' qsh "$@"
+}
+
+# Executed (not sourced): run the given command.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -euo pipefail
+  qsh "$@"
+fi

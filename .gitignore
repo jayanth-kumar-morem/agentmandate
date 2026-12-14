@@ -1,0 +1,42 @@
+# build outputs
+generated/
+out/
+logs/
+target/build/
+*.o
+*.ifs
+ifs.bin
+*.vmdk
+*.qcow2
+*.img
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# secrets / licences — never commit
+.env
+*.env
+myqnx*
+qnx-secrets/
+.qnx/
+*.lic
+*license*key*
+*.pem
+*.key
+id_rsa*
+
+# installers / SDP
+qnx-setup-*.run
+qnx800/
+
+# os/editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
