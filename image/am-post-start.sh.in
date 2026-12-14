@@ -1,0 +1,7 @@
+#!/bin/sh
+# AgentMandate boot hook -- rendered by image/assemble.sh; runs once at the end of boot.
+# Order: drivers, gate, agents (generated/startup-agents.sh), then the on-target selftest.
+echo "[am-boot] host-side allow.tbl sha256=@AM_ALLOW_SHA256@ (armgate prints the value it verified)"
+sh /proc/boot/startup-agents.sh
+# give the scripted planner/tooluser runs time to finish before the selftest prints
+/proc/boot/am_selftest -t /proc/boot/allow.tbl -a /proc/boot/accepts_from.tbl -g @AM_GATE@ -w @AM_SELFTEST_WAIT@

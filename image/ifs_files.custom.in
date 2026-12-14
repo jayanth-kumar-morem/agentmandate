@@ -1,0 +1,10 @@
+# AgentMandate IFS content -- rendered by image/assemble.sh from generated/ (mandate compile).
+# Do not edit the rendered copy; edit image/ifs_files.custom.in or the manifest.
+# UNVERIFIED (T1/B3): that mkqnximage picks this up as local/snippets/ifs_files.custom,
+# and that its default qemu image already contains sh, on, waitfor and slogger2.
+# ---- from generated/buildfile.snippet (paths made absolute) ----
+@AM_BUILDFILE_SNIPPET@
+# ---- fixed demo pieces ----
+[uid=0 gid=0 perms=0755] am_selftest=@AM_BIN_DIR@/am_selftest
+[uid=0 gid=0 perms=0444] doc-injected.txt=@AM_IMAGE_DIR@/doc-injected.txt
+[uid=0 gid=0 perms=0555] am-post-start.sh=@AM_OUT_DIR@/am-post-start.sh

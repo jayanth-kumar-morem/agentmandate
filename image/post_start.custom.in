@@ -1,0 +1,3 @@
+# AgentMandate -- rendered by image/assemble.sh.
+# UNVERIFIED (T1/B3): mkqnximage snippet name local/snippets/post_start.custom.
+sh /proc/boot/am-post-start.sh

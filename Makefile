@@ -10,7 +10,7 @@ MANIFEST  ?= examples/cell.yaml
 ARCH      ?= x86_64
 IMAGE     ?= agentmandate-toolchain:dev
 
-.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target image qemu clean
+.PHONY: help venv test check check-leaky compile graph toolchain-image toolchain-shell target target-stubcheck target-host-test image qemu clean
 
 help:
 	@echo "make venv             create .venv and install the mandate CLI (editable)"
@@ -19,7 +19,9 @@ help:
 	@echo "make check-leaky      mandate check examples/cell-leaky.yaml (expected: exit 2)"
 	@echo "make compile          mandate compile \$$(MANIFEST) -> generated/"
 	@echo "make toolchain-image  docker build the linux/amd64 toolchain image"
-	@echo "make target           (B2) qcc-build target/ binaries in the container"
+	@echo "make target           qcc-build target/ binaries in the container (needs SDP 8.0, T1)"
+	@echo "make target-stubcheck clang -fsyntax-only target C against local stub headers (no SDP)"
+	@echo "make target-host-test run the portable table/sha256 C test against generated/"
 	@echo "make image            (B3/B4) mandate build -> out/"
 	@echo "make qemu             boot out/ with native qemu (scripts/run_qemu.sh)"
 
@@ -52,7 +54,13 @@ toolchain-shell:
 	scripts/toolchain/env.sh bash
 
 target:
-	@echo "target/ build lands in B2 (qcc -Vgcc_nto$(ARCH))"; exit 1
+	scripts/toolchain/env.sh make -C target ARCH=$(ARCH)
+
+target-stubcheck:
+	$(MAKE) -C target stubcheck
+
+target-host-test: compile
+	$(MAKE) -C target host-test
 
 image:
 	@echo "image build lands in B3/B4 (scripts/build_image.sh)"; exit 1
@@ -62,3 +70,4 @@ qemu:
 
 clean:
 	rm -rf generated out logs
+	$(MAKE) -C target clean

@@ -40,3 +40,7 @@ qnx800/
 *.swp
 .idea/
 .vscode/
+
+# target-side scratch: syntax-check stubs (never shipped) and host test builds
+target/.stubcheck/
+target/.hostbuild/
