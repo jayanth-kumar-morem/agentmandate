@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install QNX Software Center (QSC) + QNX SDP 8.0 for AgentMandate (step T1).
 #
-# Run on the Mac:   scripts/toolchain/install_sdp.sh [--dry-run] [--clt-help]
+# Run on the Mac:   scripts/toolchain/install_sdp.sh [--dry-run] [--clt-help | --activate]
 #
 # HOST mode (default) does:
 #   1. find the QSC Linux installer in ~/Downloads (qnx-setup*.run / qnxsoftwarecenter*.run;
@@ -29,6 +29,9 @@
 #
 # --dry-run   host mode: print what would run (paths and mounts only), start nothing
 # --clt-help  container mode: print `qnxsoftwarecenter_clt -help` instead of installing (for T1)
+# --activate  container mode: sync licence keys, run `-activateAll` ONCE, list keys (masked),
+#             then exit without installing (T1c). Activation is tied to the machine identity
+#             above; do not loop it.
 #
 # UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
 #   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
@@ -48,13 +51,14 @@
 set -euo pipefail
 set +x
 
-MODE=host; DRY=0; CLT_HELP=0
+MODE=host; DRY=0; CLT_HELP=0; CLT_ACTIVATE=0
 for a in "$@"; do
   case "$a" in
     --in-container) MODE=container;;
     --dry-run) DRY=1;;
     --clt-help) CLT_HELP=1;;
-    -h|--help) sed -n '2,47p' "$0"; exit 0;;
+    --activate) CLT_ACTIVATE=1;;
+    -h|--help) sed -n '2,50p' "$0"; exit 0;;
     *) echo "install_sdp: unknown argument $a" >&2; exit 64;;
   esac
 done
@@ -98,7 +102,7 @@ if [ "$MODE" = host ]; then
     -v "$inst_dir:/installers:ro" -v "$SECRETS_DIR:/secrets:ro" \
     -v "$SDP_HOST:/root/qnx800" -v "$LIC_HOST:/root/.qnx" \
     -v "$VOLUME:/root/qnx" -v "$REPO:/work:ro" \
-    -e "AM_QSC_INSTALLER=/installers/$inst_name" -e "AM_CLT_HELP=$CLT_HELP" \
+    -e "AM_QSC_INSTALLER=/installers/$inst_name" -e "AM_CLT_HELP=$CLT_HELP" -e "AM_CLT_ACTIVATE=$CLT_ACTIVATE" \
     "$IMAGE" bash /work/scripts/toolchain/install_sdp.sh --in-container
   if [ $DRY -eq 1 ]; then
     log "dry run; would create (if missing): $SDP_HOST $LIC_HOST, docker volume $VOLUME"
@@ -115,7 +119,10 @@ if [ "$MODE" = host ]; then
   "$@" 2>&1 | tee "$LOGF"
   rc=${PIPESTATUS[0]}
   set -e
-  [ "$rc" -eq 0 ] && log "SDP 8.0 installed in $SDP_HOST -- next: scripts/toolchain/preflight.sh" || log "install failed (exit $rc)"
+  if [ "$rc" -ne 0 ]; then log "failed (exit $rc)"
+  elif [ $CLT_HELP -eq 1 ]; then log "CLT help printed (nothing installed)"
+  elif [ $CLT_ACTIVATE -eq 1 ]; then log "activation run finished (nothing installed)"
+  else log "SDP 8.0 installed in $SDP_HOST -- next: scripts/toolchain/preflight.sh"; fi
   exit "$rc"
 fi
 
@@ -166,6 +173,21 @@ fi
 if [ "${AM_CLT_HELP:-0}" = 1 ]; then
   "$CLT" -help 2>&1 | mask
   exit 0
+fi
+
+if [ "${AM_CLT_ACTIVATE:-0}" = 1 ]; then
+  # -activateAll is the activation option in the QSC 2.0.4 -help ("activate all license keys
+  # that require remote activation"); -activateLicenseKey, named in the CLT's own error text,
+  # is not in that help. Run once per machine identity; never retried here.
+  set +e
+  log "hostname $(hostname); syncing myQNX licence keys"
+  "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -syncLicenseKeys 2>&1 | mask
+  log "sync exit ${PIPESTATUS[0]}; activating (-activateAll, once)"
+  "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -activateAll 2>&1 | mask
+  arc=${PIPESTATUS[0]}
+  log "activateAll exit $arc; licence keys after activation (keys masked):"
+  "$CLT" -listLicenseKeys 2>&1 | mask
+  exit "$arc"
 fi
 
 log "syncing myQNX licence keys"
