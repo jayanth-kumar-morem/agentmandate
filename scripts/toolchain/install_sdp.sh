@@ -28,7 +28,11 @@
 #
 # UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
 #   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
-#   - qnxsoftwarecenter_clt flags -installBaseline <id> -destination <dir> -cleanInstall
+#   - qnxsoftwarecenter_clt flags -installBaseline <id> -destination <dir> (first run in T1b
+#     reached licence checking; no successful install yet)
+#   T1b findings: -cleanInstall tries to delete the destination itself, which is a bind-mount
+#   root here ("Cannot delete /root/qnx800 fully"), so it is not used; the CLT prints licence
+#   keys in plain text in its errors, so any XXXX-XXXX-XXXX-XXXX-XXXX string is masked too.
 #   Verified in T1a (QSC 2.0.4, 2026-12-14): `-myqnx.user <u> -myqnx.password <p>` (space form)
 #   with -syncLicenseKeys / -listAccessible, and baseline id com.qnx.qnx800 (p2 name
 #   "QNX Software Development Platform 8.0", packageType=baseline, version 8.0.0.00141T202311271501L).
@@ -138,7 +142,7 @@ mask() {
          if (p != "") while ((i = index(line, p)) > 0) line = substr(line, 1, i-1) "********" substr(line, i+length(p))
          if (u != "") while ((i = index(line, u)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(u))
          if (d != "") while ((i = index(line, d)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(d))
-         print line; fflush() }'
+         print line; fflush() }' | sed -u -E 's/[A-Z0-9]{4}(-[A-Z0-9]{4}){4}/<licence-key>/g'
 }
 
 CLT="$QSC_DIR/qnxsoftwarecenter/qnxsoftwarecenter_clt"   # the installer appends /qnxsoftwarecenter to its target dir (verified with QSC 2.0.4)
@@ -159,9 +163,9 @@ fi
 
 log "syncing myQNX licence keys"
 "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -syncLicenseKeys 2>&1 | mask
-log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED: -installBaseline/-destination/-cleanInstall not run yet)"
+log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED: -installBaseline/-destination have not completed yet)"
 "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" \
-  -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" -cleanInstall 2>&1 | mask
+  -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" 2>&1 | mask
 unset MYQNX_PASSWORD AM_MASK_1
 
 [ -f "$SDP_DIR/qnxsdp-env.sh" ] || die "$SDP_DIR/qnxsdp-env.sh missing: SDP install did not complete"
