@@ -28,8 +28,12 @@
 #
 # UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
 #   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
-#   - qnxsoftwarecenter_clt flags -myqnx.user= -myqnx.password= -syncLicenseKeys
-#     -installBaseline <id> -destination <dir> -cleanInstall, and baseline id com.qnx.qnx800
+#   - qnxsoftwarecenter_clt flags -installBaseline <id> -destination <dir> -cleanInstall
+#   Verified in T1a (QSC 2.0.4, 2026-12-14): `-myqnx.user <u> -myqnx.password <p>` (space form)
+#   with -syncLicenseKeys / -listAccessible, and baseline id com.qnx.qnx800 (p2 name
+#   "QNX Software Development Platform 8.0", packageType=baseline, version 8.0.0.00141T202311271501L).
+#   QSC names its server-cache repos after the login with non-alphanumerics turned into "_",
+#   so that form is masked too.
 #   - whether the CLT can take the password other than on its command line (inside the
 #     throw-away container the password is visible to `ps` for the duration of the call)
 # Written for macOS /bin/bash 3.2 (host mode) and Ubuntu bash (container mode).
@@ -108,7 +112,7 @@ fi
 [ "$(uname -m)" = x86_64 ] || die "container mode must run under linux/amd64 (uname -m = $(uname -m))"
 QSC_DIR="${QSC_DIR:-/root/qnx/qnxsoftwarecenter}"
 SDP_DIR="${SDP_DIR:-/root/qnx800}"
-SDP_BASELINE="${SDP_BASELINE:-com.qnx.qnx800}"       # UNVERIFIED id
+SDP_BASELINE="${SDP_BASELINE:-com.qnx.qnx800}"       # verified with -listAccessible in T1a
 
 # Read KEY=VALUE pairs without executing the file. Optional surrounding quotes are stripped.
 MYQNX_USER=""; MYQNX_PASSWORD=""
@@ -124,15 +128,16 @@ if [ -f /secrets/myqnx.env ]; then
   done < /secrets/myqnx.env
 fi
 [ -n "$MYQNX_USER" ] && [ -n "$MYQNX_PASSWORD" ] || die "no credentials in /secrets/myqnx.env"
-export AM_MASK_1="$MYQNX_PASSWORD" AM_MASK_2="$MYQNX_USER"
+export AM_MASK_1="$MYQNX_PASSWORD" AM_MASK_2="$MYQNX_USER" AM_MASK_3="${MYQNX_USER//[^A-Za-z0-9]/_}"
 
 # Replace any occurrence of the password / user name in a stream (values come from the
 # environment, so they never appear on awk's command line).
 mask() {
-  awk 'BEGIN { p = ENVIRON["AM_MASK_1"]; u = ENVIRON["AM_MASK_2"] }
+  awk 'BEGIN { p = ENVIRON["AM_MASK_1"]; u = ENVIRON["AM_MASK_2"]; d = ENVIRON["AM_MASK_3"] }
        { line = $0
          if (p != "") while ((i = index(line, p)) > 0) line = substr(line, 1, i-1) "********" substr(line, i+length(p))
          if (u != "") while ((i = index(line, u)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(u))
+         if (d != "") while ((i = index(line, d)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(d))
          print line; fflush() }'
 }
 
@@ -152,10 +157,10 @@ if [ "${AM_CLT_HELP:-0}" = 1 ]; then
   exit 0
 fi
 
-log "syncing myQNX licence keys (UNVERIFIED flags)"
-"$CLT" -syncLicenseKeys -myqnx.user="$MYQNX_USER" -myqnx.password="$MYQNX_PASSWORD" 2>&1 | mask
-log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED flags)"
-"$CLT" -myqnx.user="$MYQNX_USER" -myqnx.password="$MYQNX_PASSWORD" \
+log "syncing myQNX licence keys"
+"$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -syncLicenseKeys 2>&1 | mask
+log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED: -installBaseline/-destination/-cleanInstall not run yet)"
+"$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" \
   -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" -cleanInstall 2>&1 | mask
 unset MYQNX_PASSWORD AM_MASK_1
 
