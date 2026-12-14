@@ -9,6 +9,7 @@ fails if one is missing (pytest runs it too).
 | `console-20261214-184429-x86_64.log` | QEMU serial console of the boot, written by `scripts/run_qemu.sh` (raw bytes, CR/LF and terminal escapes kept) |
 | `build-20261214-x86_64.log` | output of `make image` (= `mandate build examples/cell.yaml --arch x86_64`) that produced that image |
 | `console-20261214-184733-x86_64-TAMPER-TEST.log` | negative test: boot of a hand-built image with one byte of `allow.tbl` changed (see below) |
+| `console-b6-clean-clone.log` | B6 clean-clone check: README followed step by step in a fresh clone of commit `60481b9` (`make venv`, `make test`, the `mandate` commands, `make image`, then the README's `scripts/run_qemu.sh --arch x86_64 --timeout 300 --until 'AM-SELFTEST (PASS\|FAIL)'`); only the QEMU pidfile temp-dir path is replaced by `<tmp>/` |
 
 ## Provenance
 

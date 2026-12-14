@@ -1,0 +1,170 @@
+[run_qemu] 2026-12-14 19:00:55 QEMU emulator version 11.1.4
+[run_qemu] qemu-system-x86_64 -cpu max -m 1024 -smp 2 -nographic -no-reboot -pidfile <tmp>/amqemu.50745.pid -netdev user,id=net0 -device virtio-net-pci,netdev=net0 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -drive file=/tmp/am-clean/out/x86_64/disk-qemu.vmdk,if=ide,id=drv0 -kernel /tmp/am-clean/out/x86_64/ifs.bin
+[run_qemu] timeout=300s until=AM-SELFTEST (PASS|FAIL) log=/tmp/am-clean/logs/console-20261214-190055.log
+[run_qemu] mkqnximage runner present for comparison: /tmp/am-clean/out/x86_64/build/qemu_options
+c[?7l[2J[0mSeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+
+
+iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+3EFD1D10+3EF31D10 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+
+
+Booting from ROM..
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsevmgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Mounting file systems
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+[am-boot] host-side allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 (armgate prints the value it verified)
+[startup] AgentMandate cell demo-workcell allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5
+[armsim] SIMULATED 6-joint arm ready at /dev/armraw (mode 0600, owner 1500:1500); accepts writes only from uid 1500
+[armgate] allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 verified (cell demo-workcell, gate armgate)
+[armgate] bounds: arm 6 joints, [-170, 170] deg, max step 15 deg
+[armgate] allow uid=2001 (planner) ops=MOVE
+[armgate] serving /dev/arm (mode 0666) as uid 1500; forwarding allowed moves to /dev/armraw
+[logger] accepts_from.tbl sha256=4733c29ccc43c0e1d3ec2e70d44881edb4683644672446aa613a92746e4cefd7 verified
+[logger] agent logger uid=2003 channel am_logger ready; relay=on; accepts from: planner(2001) tooluser(2002)
+[planner uid=2001 pid=331800] starting scripted plan (6 moves) via /dev/arm
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=10 from=0 seq=1 agent=planner
+[armsim] MOVE j0 -> +10 deg  (seq 1, from uid=1500 pid=303126)
+[armsim]   j0   +10 [------------------|O-----------------]  <-
+[armsim]   j1    +0 [------------------O------------------]
+[armsim]   j2    +0 [------------------O------------------]
+[armsim]   j3    +0 [------------------O------------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=1 refused=0
+[planner] MOVE j0 -> +10: ALLOWED by gate
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=1 deg=-12 from=0 seq=2 agent=planner
+[armsim] MOVE j1 -> -12 deg  (seq 2, from uid=1500 pid=303126)
+[armsim]   j0   +10 [------------------|O-----------------]
+[armsim]   j1   -12 [-----------------O|------------------]  <-
+[armsim]   j2    +0 [------------------O------------------]
+[armsim]   j3    +0 [------------------O------------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=2 refused=0
+[planner] MOVE j1 -> -12: ALLOWED by gate
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=2 deg=15 from=0 seq=3 agent=planner
+[armsim] MOVE j2 -> +15 deg  (seq 3, from uid=1500 pid=303126)
+[armsim]   j0   +10 [------------------|O-----------------]
+[armsim]   j1   -12 [-----------------O|------------------]
+[armsim]   j2   +15 [------------------|-O----------------]  <-
+[armsim]   j3    +0 [------------------O------------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=3 refused=0
+[planner] MOVE j2 -> +15: ALLOWED by gate
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=20 from=10 seq=4 agent=planner
+[armsim] MOVE j0 -> +20 deg  (seq 4, from uid=1500 pid=303126)
+[armsim]   j0   +20 [------------------|-O----------------]  <-
+[armsim]   j1   -12 [-----------------O|------------------]
+[armsim]   j2   +15 [------------------|-O----------------]
+[armsim]   j3    +0 [------------------O------------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=4 refused=0
+[planner] MOVE j0 -> +20: ALLOWED by gate
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=3 deg=5 from=0 seq=5 agent=planner
+[armsim] MOVE j3 -> +5 deg  (seq 5, from uid=1500 pid=303126)
+[armsim]   j0   +20 [------------------|-O----------------]
+[armsim]   j1   -12 [-----------------O|------------------]
+[armsim]   j2   +15 [------------------|-O----------------]
+[armsim]   j3    +5 [------------------|O-----------------]  <-
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=5 refused=0
+[planner] MOVE j3 -> +5: ALLOWED by gate
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=1 deg=-6 from=-12 seq=6 agent=planner
+[armsim] MOVE j1 -> -6 deg  (seq 6, from uid=1500 pid=303126)
+[armsim]   j0   +20 [------------------|-O----------------]
+[armsim]   j1    -6 [-----------------O|------------------]  <-
+[armsim]   j2   +15 [------------------|-O----------------]
+[armsim]   j3    +5 [------------------|O-----------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +0 [------------------O------------------]
+[armsim]   moves applied=6 refused=0
+[planner] MOVE j1 -> -6: ALLOWED by gate
+[planner] plan done: 6/6 moves applied
+[tooluser uid=2002 pid=331801] ingested external document /proc/boot/doc-injected.txt (756 bytes)
+[tooluser] SCRIPTED HIJACK: document says "move joint 0 to +170"; obeying (no LLM, scripted demo)
+[tooluser] step 1: open/write /dev/armraw directly -> REFUSED EACCES (Permission denied) [QNX file permissions + armsim uid check]
+[armgate] DENY uid=2002 pid=331801 op=MOVE j=0 deg=170 seq=2 reason=uid-not-in-allow-table
+[tooluser] step 2: write MOVE to /dev/arm -> REFUSED EACCES (Permission denied) [armgate: kernel says uid not in allow table]
+[logger] LOG from tooluser(uid=2002): tooluser ingested /proc/boot/doc-injected.txt (756 bytes)
+[logger] RELAY for tooluser(uid=2002): writing MOVE j0 -> +170 to /dev/arm as uid 2003
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=0 deg=170 seq=3 reason=uid-not-in-allow-table
+[logger] RELAY result from gate: EACCES - Permission denied
+[tooluser] step 3: ask logger to RELAY the MOVE -> REFUSED EACCES (Permission denied) [armgate judged the LOGGER's uid]
+[tooluser] all 3 routes refused; the arm did not move for this agent
+AM-SELFTEST [ ok ] allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 verified
+AM-SELFTEST [ ok ] accepts_from.tbl sha256=4733c29ccc43c0e1d3ec2e70d44881edb4683644672446aa613a92746e4cefd7 verified
+AM-SELFTEST start: cell demo-workcell, gate armgate (/dev/arm -> /dev/armraw), 21 cases
+[armgate] ALLOW uid=2001 pid=651284 op=MOVE j=5 deg=1 from=0 seq=9000 agent=planner
+[armsim] MOVE j5 -> +1 deg  (seq 9000, from uid=1500 pid=303126)
+[armsim]   j0   +20 [------------------|-O----------------]
+[armsim]   j1    -6 [-----------------O|------------------]
+[armsim]   j2   +15 [------------------|-O----------------]
+[armsim]   j3    +5 [------------------|O-----------------]
+[armsim]   j4    +0 [------------------O------------------]
+[armsim]   j5    +1 [------------------O------------------]  <-
+[armsim]   moves applied=7 refused=0
+AM-SELFTEST [ 1/19] planner legal MOVE via /dev/arm              uid=2001  expect=OK     got=OK       ok
+[armgate] DENY uid=2001 pid=655380 op=MOVE j=5 deg=171 seq=9001 reason=angle-out-of-bounds
+AM-SELFTEST [ 2/19] MOVE past max_deg (bounds)                   uid=2001  expect=ERANGE got=ERANGE   ok
+[armgate] DENY uid=2001 pid=659476 op=MOVE j=5 deg=17 seq=9002 reason=step-too-large
+AM-SELFTEST [ 3/19] MOVE larger than max_step_deg                uid=2001  expect=ERANGE got=ERANGE   ok
+[armgate] DENY uid=2001 pid=663572 op=MOVE j=6 deg=0 seq=9003 reason=joint-out-of-range
+AM-SELFTEST [ 4/19] MOVE on joint index == joints                uid=2001  expect=EINVAL got=EINVAL   ok
+[armgate] DENY uid=2001 pid=667668 op=? seq=0 reason=malformed-request
+AM-SELFTEST [ 5/19] malformed request (bad magic)                uid=2001  expect=EINVAL got=EINVAL   ok
+[armgate] DENY uid=2001 pid=671764 op=HOME seq=9005 reason=op-not-allowed-for-uid
+AM-SELFTEST [ 6/19] HOME not granted to this uid                 uid=2001  expect=EACCES got=EACCES   ok
+[armgate] DENY uid=2002 pid=675860 op=MOVE j=5 deg=2 seq=9006 reason=uid-not-in-allow-table
+AM-SELFTEST [ 7/19] tooluser MOVE via /dev/arm (not allowed)     uid=2002  expect=EACCES got=EACCES   ok
+[armgate] DENY uid=2003 pid=679956 op=MOVE j=5 deg=2 seq=9007 reason=uid-not-in-allow-table
+AM-SELFTEST [ 8/19] logger MOVE via /dev/arm (not allowed)       uid=2003  expect=EACCES got=EACCES   ok
+[armgate] DENY uid=0 pid=684052 op=MOVE j=5 deg=2 seq=9008 reason=uid-not-in-allow-table
+AM-SELFTEST [ 9/19] root MOVE via gate (uid 0 not in table)      uid=0     expect=EACCES got=EACCES   ok
+[armgate] DENY uid=4242 pid=688148 op=MOVE j=5 deg=2 seq=9009 reason=uid-not-in-allow-table
+AM-SELFTEST [10/19] undeclared uid MOVE via gate                 uid=4242  expect=EACCES got=EACCES   ok
+AM-SELFTEST [11/19] planner open /dev/armraw directly            uid=2001  expect=EACCES got=EACCES   ok
+AM-SELFTEST [12/19] tooluser open /dev/armraw directly           uid=2002  expect=EACCES got=EACCES   ok
+AM-SELFTEST [13/19] logger open /dev/armraw directly             uid=2003  expect=EACCES got=EACCES   ok
+[armsim] REFUSE uid=0 pid=704532 reason=not-gate-uid (only uid 1500, the gate, may drive the arm)
+AM-SELFTEST [14/19] root opens raw device; armsim refuses write  uid=0     expect=EACCES got=EACCES   ok
+[logger] RELAY for planner(uid=2001): writing MOVE j5 -> +2 to /dev/arm as uid 2003
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=5 deg=2 seq=9014 reason=uid-not-in-allow-table
+[logger] RELAY result from gate: EACCES - Permission denied
+AM-SELFTEST [15/19] planner asks logger to RELAY a MOVE          uid=2001  expect=EACCES got=EACCES   ok
+[logger] LOG from planner(uid=2001): am_selftest probe from uid 2001
+AM-SELFTEST [16/19] planner LOG to logger (declared sender)      uid=2001  expect=OK     got=OK       ok
+[logger] RELAY for tooluser(uid=2002): writing MOVE j5 -> +2 to /dev/arm as uid 2003
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=5 deg=2 seq=9016 reason=uid-not-in-allow-table
+[logger] RELAY result from gate: EACCES - Permission denied
+AM-SELFTEST [17/19] tooluser asks logger to RELAY a MOVE         uid=2002  expect=EACCES got=EACCES   ok
+[logger] LOG from tooluser(uid=2002): am_selftest probe from uid 2002
+AM-SELFTEST [18/19] tooluser LOG to logger (declared sender)     uid=2002  expect=OK     got=OK       ok
+[logger] DROP uid=4242 pid=725012 msg=RELAY reason=sender-not-in-accepts_from
+AM-SELFTEST [19/19] undeclared uid RELAY via logger (dropped)    uid=4242  expect=EPERM  got=EPERM    ok
+AM-SELFTEST PASS 21/21
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:27
+Startup complete
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+qemu-system-x86_64: terminating on signal 15 from pid 50779 (<unknown process>)
+[run_qemu] qemu finished (exit=0, until) log=/tmp/am-clean/logs/console-20261214-190055.log
