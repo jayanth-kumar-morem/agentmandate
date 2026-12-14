@@ -183,6 +183,18 @@ def test_install_sdp_dry_run_never_prints_secrets_or_creates_dirs(tmp_path):
     assert not (home / "qnx800").exists() and not (home / ".qnx").exists()
 
 
+def test_install_sdp_activate_needs_licence_key_line(tmp_path):
+    home = _fake_home(tmp_path)
+    r = sh([INSTALL, "--dry-run", "--activate"], env={"HOME": str(home)})
+    assert r.returncode == 2 and "no QNX_LICENSE_KEY= line" in r.stderr
+    sec = home / "qnx-secrets" / "myqnx.env"
+    sec.write_text(sec.read_text() + "QNX_LICENSE_KEY=AAAA-BBBB-CCCC-DDDD-EEEE\n")
+    r = sh([INSTALL, "--dry-run", "--activate"], env={"HOME": str(home)})
+    assert r.returncode == 0, r.stderr
+    out = r.stdout + r.stderr
+    assert "AAAA-BBBB" not in out and "s3cr3t" not in out and "AM_CLT_ACTIVATE=1" in out
+
+
 def test_env_sh_refuses_without_sdp(tmp_path):
     r = sh([ENVSH, "true"], env={"QNX_SDP_HOST": str(tmp_path / "none")})
     assert r.returncode == 3 and SDP_MSG in r.stderr

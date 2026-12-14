@@ -9,6 +9,7 @@
 #   2. require ~/qnx-secrets/myqnx.env (chmod 600, OUTSIDE the repo) with lines
 #        MYQNX_USER=<myQNX login>
 #        MYQNX_PASSWORD=<myQNX password>
+#        QNX_LICENSE_KEY=<XXXX-XXXX-XXXX-XXXX-XXXX>   (needed for --activate only)
 #      (the file is parsed as KEY=VALUE text, never executed, never printed)
 #   3. require Docker Desktop + the agentmandate-toolchain:dev image
 #   4. docker run --platform linux/amd64 with
@@ -29,9 +30,10 @@
 #
 # --dry-run   host mode: print what would run (paths and mounts only), start nothing
 # --clt-help  container mode: print `qnxsoftwarecenter_clt -help` instead of installing (for T1)
-# --activate  container mode: sync licence keys, run `-activateAll` ONCE, list keys (masked),
-#             then exit without installing (T1c). Activation is tied to the machine identity
-#             above; do not loop it.
+# --activate  container mode: run, each exactly once, -addLicenseKey <QNX_LICENSE_KEY>,
+#             -activateAll, -listLicenseKeys (all output masked), then exit without installing
+#             (T1d). Activation is tied to the machine identity above; do not loop it.
+#             (T1c showed -syncLicenseKeys stores no key locally, so -activateAll alone found none.)
 #
 # UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
 #   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
@@ -58,7 +60,7 @@ for a in "$@"; do
     --dry-run) DRY=1;;
     --clt-help) CLT_HELP=1;;
     --activate) CLT_ACTIVATE=1;;
-    -h|--help) sed -n '2,50p' "$0"; exit 0;;
+    -h|--help) sed -n '2,52p' "$0"; exit 0;;
     *) echo "install_sdp: unknown argument $a" >&2; exit 64;;
   esac
 done
@@ -93,6 +95,7 @@ if [ "$MODE" = host ]; then
   [ "$perm" = 600 ] || [ "$perm" = 400 ] || die "$SECRETS has mode $perm; run: chmod 600 $SECRETS" 2
   grep -q '^MYQNX_USER=.' "$SECRETS" || die "$SECRETS has no MYQNX_USER= line" 2
   grep -q '^MYQNX_PASSWORD=.' "$SECRETS" || die "$SECRETS has no MYQNX_PASSWORD= line" 2
+  [ $CLT_ACTIVATE -eq 0 ] || grep -q '^QNX_LICENSE_KEY=.' "$SECRETS" || die "$SECRETS has no QNX_LICENSE_KEY= line (needed for --activate)" 2
   case "$SECRETS_DIR" in "$REPO"|"$REPO"/*) die "secrets dir must be outside the repo" 2;; esac
   log "credentials: $SECRETS (mode $perm; contents not shown)"
 
@@ -133,29 +136,38 @@ SDP_DIR="${SDP_DIR:-/root/qnx800}"
 SDP_BASELINE="${SDP_BASELINE:-com.qnx.qnx800}"       # verified with -listAccessible in T1a
 
 # Read KEY=VALUE pairs without executing the file. Optional surrounding quotes are stripped.
-MYQNX_USER=""; MYQNX_PASSWORD=""
+MYQNX_USER=""; MYQNX_PASSWORD=""; QNX_LICENSE_KEY=""
 if [ -f /secrets/myqnx.env ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       MYQNX_USER=*) v="${line#MYQNX_USER=}";;
       MYQNX_PASSWORD=*) v="${line#MYQNX_PASSWORD=}";;
+      QNX_LICENSE_KEY=*) v="${line#QNX_LICENSE_KEY=}";;
       *) continue;;
     esac
     v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
-    case "$line" in MYQNX_USER=*) MYQNX_USER="$v";; *) MYQNX_PASSWORD="$v";; esac
+    case "$line" in
+      MYQNX_USER=*) MYQNX_USER="$v";;
+      MYQNX_PASSWORD=*) MYQNX_PASSWORD="$v";;
+      *) QNX_LICENSE_KEY="$v";;
+    esac
   done < /secrets/myqnx.env
 fi
 [ -n "$MYQNX_USER" ] && [ -n "$MYQNX_PASSWORD" ] || die "no credentials in /secrets/myqnx.env"
 export AM_MASK_1="$MYQNX_PASSWORD" AM_MASK_2="$MYQNX_USER" AM_MASK_3="${MYQNX_USER//[^A-Za-z0-9]/_}"
+export AM_MASK_4="$QNX_LICENSE_KEY" AM_MASK_5="${QNX_LICENSE_KEY//-/}"
 
 # Replace any occurrence of the password / user name in a stream (values come from the
 # environment, so they never appear on awk's command line).
 mask() {
-  awk 'BEGIN { p = ENVIRON["AM_MASK_1"]; u = ENVIRON["AM_MASK_2"]; d = ENVIRON["AM_MASK_3"] }
+  awk 'BEGIN { p = ENVIRON["AM_MASK_1"]; u = ENVIRON["AM_MASK_2"]; d = ENVIRON["AM_MASK_3"]
+               k = ENVIRON["AM_MASK_4"]; c = ENVIRON["AM_MASK_5"] }
        { line = $0
          if (p != "") while ((i = index(line, p)) > 0) line = substr(line, 1, i-1) "********" substr(line, i+length(p))
          if (u != "") while ((i = index(line, u)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(u))
          if (d != "") while ((i = index(line, d)) > 0) line = substr(line, 1, i-1) "<myqnx-user>" substr(line, i+length(d))
+         if (k != "") while ((i = index(line, k)) > 0) line = substr(line, 1, i-1) "<licence-key>" substr(line, i+length(k))
+         if (c != "") while ((i = index(line, c)) > 0) line = substr(line, 1, i-1) "<licence-key>" substr(line, i+length(c))
          print line; fflush() }' | sed -u -E 's/[A-Z0-9]{4}(-[A-Z0-9]{4}){4}/<licence-key>/g'
 }
 
@@ -176,18 +188,20 @@ if [ "${AM_CLT_HELP:-0}" = 1 ]; then
 fi
 
 if [ "${AM_CLT_ACTIVATE:-0}" = 1 ]; then
-  # -activateAll is the activation option in the QSC 2.0.4 -help ("activate all license keys
-  # that require remote activation"); -activateLicenseKey, named in the CLT's own error text,
-  # is not in that help. Run once per machine identity; never retried here.
+  # QSC 2.0.4 -help: "-addLicenseKey <key> - activate license key", "-activateAll - activate all
+  # license keys that require remote activation". Each runs exactly once; never retried here.
+  [ -n "$QNX_LICENSE_KEY" ] || die "no QNX_LICENSE_KEY in /secrets/myqnx.env"
   set +e
-  log "hostname $(hostname); syncing myQNX licence keys"
-  "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -syncLicenseKeys 2>&1 | mask
-  log "sync exit ${PIPESTATUS[0]}; activating (-activateAll, once)"
+  log "hostname $(hostname); -addLicenseKey <licence-key> (once)"
+  "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -addLicenseKey "$QNX_LICENSE_KEY" 2>&1 | mask
+  krc=${PIPESTATUS[0]}
+  log "addLicenseKey exit $krc; -activateAll (once)"
   "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -activateAll 2>&1 | mask
   arc=${PIPESTATUS[0]}
-  log "activateAll exit $arc; licence keys after activation (keys masked):"
+  log "activateAll exit $arc; -listLicenseKeys (keys masked):"
   "$CLT" -listLicenseKeys 2>&1 | mask
-  exit "$arc"
+  log "listLicenseKeys exit ${PIPESTATUS[0]}"
+  [ "$krc" -eq 0 ] && [ "$arc" -eq 0 ]; exit $?
 fi
 
 log "syncing myQNX licence keys"
