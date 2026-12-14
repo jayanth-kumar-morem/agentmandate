@@ -22,7 +22,7 @@ FIXED = REPO / "examples" / "cell.yaml"
 PATCH = REPO / "examples" / "fix-logger.patch"
 DEMO = REPO / "scripts" / "demo_record.sh"
 DOCS = [REPO / "README.md", REPO / "DEMO.md", REPO / "devpost.md"]
-PLACEHOLDER = "<!-- FILL AFTER T1/B3: console evidence"
+REPO_URL = "https://github.com/jayanth-kumar-morem/agentmandate"
 
 
 def edges(svg: str, cls: str) -> set[tuple[str, str]]:
@@ -117,17 +117,34 @@ def test_demo_record_refuses_unknown_option():
 
 # ------------------------------------------------------------------ docs
 
-def test_docs_exist_with_placeholders_and_citations():
+def test_docs_have_evidence_not_placeholders_and_citations():
     readme, demo, devpost = (p.read_text(encoding="utf-8") for p in DOCS)
     for text in (readme, demo, devpost):
-        assert PLACEHOLDER in text
+        assert "FILL AFTER" not in text and "FILL:" not in text and "<REPO_URL>" not in text
+        assert "docs/evidence/console-20261214-184429-x86_64.log" in text
     for text in (readme, devpost):
         assert "2611.38113" in text and "2612.14107" in text
     assert "Taming AI Agents with seL4" in readme
     assert "Apache" in readme and "Honesty / limits" in readme
     assert "docs/architecture.svg" in readme and (REPO / "docs" / "architecture.svg").is_file()
     assert "2:52" in demo and "Robotics & Medical" in devpost
-    assert "<REPO_URL>" in devpost and "<YOUTUBE_URL>" in devpost
+    assert REPO_URL in devpost and REPO_URL in readme and "<YOUTUBE_URL>" in devpost
+    assert "QNX SDP 8.0 (Education / non-commercial seat)" in devpost
+    assert "Claude Code" in devpost and "reference implementation" in devpost
+    assert "prototype" not in devpost.lower()
+
+
+def test_every_quoted_console_line_is_verbatim_in_docs_evidence():
+    r = subprocess.run([sys.executable, str(REPO / "scripts" / "check_evidence.py"), "-q"],
+                       capture_output=True, text=True, cwd=REPO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert " 0 missing, 0 placeholders left" in r.stdout
+
+
+def test_evidence_logs_hold_no_host_paths():
+    for p in (REPO / "docs" / "evidence").glob("*.log"):
+        raw = p.read_bytes()
+        assert b"/Users/" not in raw and b"/var/folders/" not in raw and b"b4-clone" not in raw, p.name
 
 
 NEGATION = re.compile(r"\b(not|no|never|nothing|without|does not|isn't|out of scope)\b|n't", re.I)

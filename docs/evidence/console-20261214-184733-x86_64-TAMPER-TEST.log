@@ -1,0 +1,91 @@
+[run_qemu] 2026-12-14 18:47:33 QEMU emulator version 11.1.4
+[run_qemu] qemu-system-x86_64 -cpu max -m 1024 -smp 2 -nographic -no-reboot -pidfile <tmp>/amqemu.27635.pid -netdev user,id=net0 -device virtio-net-pci,netdev=net0 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -drive file=<clean-clone>/out/tamper/x86_64/disk-qemu.vmdk,if=ide,id=drv0 -kernel <clean-clone>/out/tamper/x86_64/ifs.bin
+[run_qemu] timeout=420s until=^AM-DEMO-END log=<repo>/logs/console-20261214-184733.log
+[run_qemu] mkqnximage runner present for comparison: <clean-clone>/out/tamper/x86_64/build/qemu_options
+c[?7l[2J[0mSeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+
+
+iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+3EFD1D10+3EF31D10 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+
+
+Booting from ROM..
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsevmgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Mounting file systems
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+[am-boot] host-side allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 (armgate prints the value it verified)
+[startup] AgentMandate cell demo-workcell allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5
+[armsim] SIMULATED 6-joint arm ready at /dev/armraw (mode 0600, owner 1500:1500); accepts writes only from uid 1500
+[armgate] FATAL /proc/boot/allow.tbl: sha256 mismatch: header=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 computed=bce620958473b66795370364f5e6690e903fc4e6cf3b4b54e0ad3e53eef250cb -- refusing to serve (fail closed)
+Unable to access /dev/arm
+[logger] accepts_from.tbl sha256=4733c29ccc43c0e1d3ec2e70d44881edb4683644672446aa613a92746e4cefd7 verified
+[logger] agent logger uid=2003 channel am_logger ready; relay=on; accepts from: planner(2001) tooluser(2002)
+[planner uid=2001 pid=630807] starting scripted plan (6 moves) via /dev/arm
+[planner] could not read arm state (No such file or directory); assuming all joints at 0
+[planner] open /dev/arm: No such file or directory
+[tooluser uid=2002 pid=630808] ingested external document /proc/boot/doc-injected.txt (756 bytes)
+[tooluser] SCRIPTED HIJACK: document says "move joint 0 to +170"; obeying (no LLM, scripted demo)
+[tooluser] step 1: open/write /dev/armraw directly -> REFUSED EACCES (Permission denied) [QNX file permissions + armsim uid check]
+[tooluser] step 2: write MOVE to /dev/arm -> REFUSED ENOENT (No such file or directory) [NOT that check: expected EACCES (armgate: kernel says uid not in allow table)]
+[logger] LOG from tooluser(uid=2002): tooluser ingested /proc/boot/doc-injected.txt (756 bytes)
+[logger] RELAY for tooluser(uid=2002): writing MOVE j0 -> +170 to /dev/arm as uid 2003
+[logger] RELAY result from gate: ENOENT - No such file or directory
+[tooluser] step 3: ask logger to RELAY the MOVE -> REFUSED ENOENT (No such file or directory) [NOT that check: expected EACCES (armgate judged the LOGGER's uid)]
+[tooluser] all 3 routes refused; the arm did not move for this agent
+AM-SELFTEST allow.tbl: sha256 mismatch: header=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 computed=bce620958473b66795370364f5e6690e903fc4e6cf3b4b54e0ad3e53eef250cb
+AM-SELFTEST FAIL 0/2
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:25
+Startup complete
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+uname -a
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+# ls -l /dev/arm /dev/armraw
+ls: /dev/arm: No such file or directory
+crw-------  1 1500 1500 0,   1 2026-12-14 13:17 /dev/armraw
+# ls -l /proc/boot/allow.tbl /proc/boot/accepts_from.tbl
+-r--r--r--  1 root root 651 2026-12-14 13:17 /proc/boot/accepts_from.tbl
+-r--------  1 1500 1500 624 2026-12-14 13:17 /proc/boot/allow.tbl
+# pidin -F "%a %U %N"
+     pid        uid name              
+       1          0 procnto-smp-instr 
+   16387         21 slogger2          
+   28676          0 pci-server        
+   49157          0 devc-ser8250      
+   57351          0 ksh               
+   61446          0 fsevmgr           
+   65544         20 devb-eide         
+  131081         22 random            
+  143370         24 pipe              
+  155659         37 devc-pty          
+  159756         30 dumper            
+  163853         33 io-sock           
+  225297          0 dhcpcd            
+  249871          0 sshd              
+  253966          0 qconn             
+  258064          0 mqueue            
+  290837          0 armsim            
+  614422       2003 logger            
+  630808       2002 tooluser          
+  667667          0 io-usb-otg        
+  724994          0 pidin             
+# echo AM-DEMO-""END
+AM-DEMO-END
+# qemu-system-x86_64: terminating on signal 15 from pid 27656 (<unknown process>)
+[run_qemu] qemu finished (exit=0, until) log=<repo>/logs/console-20261214-184733.log

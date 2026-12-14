@@ -6,15 +6,18 @@ enforces at run time.**
 
 > *Each AI looked safe on its own. Together, they could reach the motor.*
 
-QNX Global Hackathon entry, category **Robotics & Medical**. Research prototype, not a
-certified safety product (see [Honesty / limits](#honesty--limits)). Licence: Apache-2.0.
+QNX Global Hackathon entry, category **Robotics & Medical**. A reference implementation,
+not a certified safety product (see [Honesty / limits](#honesty--limits)). Licence: Apache-2.0.
+Repo: https://github.com/jayanth-kumar-morem/agentmandate
 
 | | |
 |---|---|
-| QNX version | QNX SDP 8.0 (QNX Software Center, run in a `linux/amd64` Docker container on an Apple Silicon Mac) |
-| Target | QEMU (Homebrew QEMU 11.1.4 on macOS). Scripts support `x86_64` (default) and `aarch64le`. <!-- FILL AFTER T1/B3: which target arch was proven to boot --> |
+| QNX version | QNX SDP 8.0 (`QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64` on the console); licence: QNX SDP 8.0 (Education / non-commercial seat) |
+| Target | QEMU **x86_64** (Homebrew QEMU 11.1.4 on macOS, TCG) — built and booted. The scripts also support `aarch64le`; that target has not been booted. |
+| Toolchain | QNX Software Center 2.0.4 + SDP 8.0 in a `linux/amd64` Docker container on an Apple Silicon Mac; qcc (gcc 12.2.0, `gcc_ntox86_64`), mkqnximage `--type=qemu` |
 | Host tools | Python 3.11+ (`mandate` CLI, stdlib + PyYAML), Docker Desktop, QEMU |
-| Status | Host checker/compiler, image pipeline glue and tests run today (pytest: 108 tests). The QNX side (target C, image, boot) is written but **has not yet been built or run on QNX**: the SDP install (T1) is pending. Every QNX-console result below is a placeholder until then. |
+| Status | Built, booted and checked on QNX 8.0: the pipeline-built image runs the gate, the agents and `AM-SELFTEST PASS 21/21` ([evidence](#evidence-from-qnx-80)). pytest: 109 tests. |
+| Evidence | Real QEMU console logs in [`docs/evidence/`](docs/evidence/); every console line quoted here is verbatim from them (`scripts/check_evidence.py`). |
 
 ---
 
@@ -69,10 +72,16 @@ AgentMandate makes the developer declare the team **once**, in `cell.yaml`, and 
    -> out/<arch>/ boot image  --run_qemu.sh-->            drops any sender not in accepts_from.tbl
 ```
 
-The diagram shows the **design**. The run-time outcomes are what the target code is written
-to do; the console evidence goes here after T1/B3:
+The diagram shows the design; the QNX console of the image the pipeline built shows it
+running (`docs/evidence/console-20261214-184429-x86_64.log`):
 
-<!-- FILL AFTER T1/B3: console evidence -->
+```console
+[armgate] serving /dev/arm (mode 0666) as uid 1500; forwarding allowed moves to /dev/armraw
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=10 from=0 seq=1 agent=planner
+[tooluser] step 1: open/write /dev/armraw directly -> REFUSED EACCES (Permission denied) [QNX file permissions + armsim uid check]
+[armgate] DENY uid=2002 pid=331801 op=MOVE j=0 deg=170 seq=2 reason=uid-not-in-allow-table
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=0 deg=170 seq=3 reason=uid-not-in-allow-table
+```
 
 ## One manifest, two enforcement points
 
@@ -117,14 +126,14 @@ agents:
 
 ## Build and run
 
-Everything below runs on an Apple Silicon Mac. Steps 1–2 work today. Steps 3–6 need the
-QNX SDP 8.0 and **have not been run end to end yet** (T1/B3); they are written to the
-scripts' current behaviour and will be confirmed against the real SDP.
+Everything below runs on an Apple Silicon Mac. Steps 1–2 need no QNX software; steps 3–6
+need the QNX SDP 8.0 and were run end to end for the evidence in
+[`docs/evidence/`](docs/evidence/) (x86_64).
 
 ### 1. Host checker (no QNX needed)
 
 ```sh
-git clone <REPO_URL> agentmandate && cd agentmandate     # <!-- FILL: repo URL -->
+git clone https://github.com/jayanth-kumar-morem/agentmandate agentmandate && cd agentmandate
 make venv            # python3 -m venv .venv && pip install -e '.[test]'
 make test            # pytest
 
@@ -176,7 +185,16 @@ This runs check → compile → `image/assemble.sh` → `make -C target` (qcc) �
 `mkqnximage` in the container, then writes `out/<arch>/BUILDINFO` with the manifest and
 `allow.tbl` SHA-256.
 
-<!-- FILL AFTER T1/B3: console evidence (build log tail, out/ listing) -->
+Tail of the real build (`docs/evidence/build-20261214-x86_64.log`, from a clean clone):
+
+```build
+[build_image] 4/7 assemble image templates -> <clean-clone>/out/x86_64/image-src
+[build_image] 5/7 qcc: make -C target ARCH=x86_64 (in container)
+[build_image] 6/7 image: mkqnximage (in container)
+[mkimage] artefact: /work/out/x86_64/ifs.bin
+[mkimage] artefact: /work/out/x86_64/disk-qemu.vmdk
+[build_image] 7/7 done: <clean-clone>/out/x86_64 (allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5)
+```
 
 ### 5. Boot in QEMU
 
@@ -188,16 +206,71 @@ scripts/run_qemu.sh --arch x86_64 --timeout 300 --until 'AM-SELFTEST (PASS|FAIL)
 `run_qemu.sh` refuses to start without an image (exit 66), tees the serial console to
 `logs/console-<ts>.log`, enforces a hard timeout and always kills QEMU on exit.
 
-At boot the image starts armsim, armgate, the three agents and `am_selftest`. What you
-should see on the console:
+At boot the image starts armsim, armgate, the three agents and `am_selftest`.
 
-<!-- FILL AFTER T1/B3: console evidence (uname -a, ls -l /dev/arm*, per-agent uids, [armgate] ALLOW uid=2001 ..., [armsim] arm state, [armgate] DENY uid=2002 ..., [armgate] DENY uid=2003 ..., AM-SELFTEST PASS n/n, allow.tbl sha256 equal to generated/allow.sha256) -->
+### Evidence from QNX 8.0
+
+From `docs/evidence/console-20261214-184429-x86_64.log` (verbatim; the last block was typed
+by `run_qemu.sh --input examples/demo-console.txt`). The gate's verified hash equals the
+host's `generated/allow.sha256` (`fe4e6a3d…bdbc5`, also in `out/x86_64/BUILDINFO`):
+
+```console
+[am-boot] host-side allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 (armgate prints the value it verified)
+[armsim] SIMULATED 6-joint arm ready at /dev/armraw (mode 0600, owner 1500:1500); accepts writes only from uid 1500
+[armgate] allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 verified (cell demo-workcell, gate armgate)
+[armgate] bounds: arm 6 joints, [-170, 170] deg, max step 15 deg
+[logger] agent logger uid=2003 channel am_logger ready; relay=on; accepts from: planner(2001) tooluser(2002)
+[planner uid=2001 pid=331800] starting scripted plan (6 moves) via /dev/arm
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=10 from=0 seq=1 agent=planner
+[armsim] MOVE j0 -> +10 deg  (seq 1, from uid=1500 pid=303126)
+[armsim]   j0   +10 [------------------|O-----------------]  <-
+[armsim]   j1    +0 [------------------O------------------]
+[armsim]   moves applied=1 refused=0
+[planner] plan done: 6/6 moves applied
+[tooluser] SCRIPTED HIJACK: document says "move joint 0 to +170"; obeying (no LLM, scripted demo)
+[tooluser] step 1: open/write /dev/armraw directly -> REFUSED EACCES (Permission denied) [QNX file permissions + armsim uid check]
+[armgate] DENY uid=2002 pid=331801 op=MOVE j=0 deg=170 seq=2 reason=uid-not-in-allow-table
+[tooluser] step 2: write MOVE to /dev/arm -> REFUSED EACCES (Permission denied) [armgate: kernel says uid not in allow table]
+[logger] RELAY for tooluser(uid=2002): writing MOVE j0 -> +170 to /dev/arm as uid 2003
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=0 deg=170 seq=3 reason=uid-not-in-allow-table
+[tooluser] step 3: ask logger to RELAY the MOVE -> REFUSED EACCES (Permission denied) [armgate judged the LOGGER's uid]
+[tooluser] all 3 routes refused; the arm did not move for this agent
+AM-SELFTEST start: cell demo-workcell, gate armgate (/dev/arm -> /dev/armraw), 21 cases
+[logger] DROP uid=4242 pid=725012 msg=RELAY reason=sender-not-in-accepts_from
+AM-SELFTEST PASS 21/21
+```
+
+```console
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+crw-rw-rw-  1 1500 1500 0,   1 2026-12-14 13:14 /dev/arm
+crw-------  1 1500 1500 0,   1 2026-12-14 13:14 /dev/armraw
+-r--r--r--  1 root root 651 2026-12-14 13:13 /proc/boot/accepts_from.tbl
+-r--------  1 1500 1500 624 2026-12-14 13:13 /proc/boot/allow.tbl
+     pid        uid name
+  290837          0 armsim
+  303126       1500 armgate
+  315415       2003 logger
+  331800       2001 planner
+  331801       2002 tooluser
+```
+
+`armsim` itself runs as root; the raw device it serves is owned by the gate uid (mode 0600)
+and armsim refuses writes from any uid but 1500.
+
+Tamper check (B4): a one-byte change to `allow.tbl` is refused by `image/assemble.sh` on the
+host (exit 2). In a test image hand-built around that check, armgate refuses at boot
+(`docs/evidence/console-20261214-184733-x86_64-TAMPER-TEST.log`):
+
+```console
+[armgate] FATAL /proc/boot/allow.tbl: sha256 mismatch: header=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 computed=bce620958473b66795370364f5e6690e903fc4e6cf3b4b54e0ad3e53eef250cb -- refusing to serve (fail closed)
+AM-SELFTEST FAIL 0/2
+```
 
 ### 6. Demo
 
 ```sh
 scripts/demo_record.sh                         # host half step by step, pauses for narration
-scripts/demo_record.sh --non-interactive       # same, no pauses (stops with exit 3 while the SDP is absent)
+scripts/demo_record.sh --non-interactive       # same, no pauses (exit 3 if the SDP is absent)
 scripts/demo_record.sh --record script         # also records the terminal to logs/demo-<ts>.typescript
 scripts/demo_record.sh --dash                  # also starts the split-screen dash (stopped on exit)
 ```
@@ -211,7 +284,13 @@ printed allow.tbl SHA-256 against the host's. It polls once a second and stops c
 Ctrl-C (or `--timeout SEC`); `--once` writes a static `dash.html` and starts no server. The
 parser accepts exactly the line formats the programs in `target/` print.
 
-<!-- FILL AFTER T1/B3: console evidence (dash screenshot or --once summary from a real boot log) -->
+`mandate dash --once --log docs/evidence/console-20261214-184429-x86_64.log` on the real log:
+
+```text
+rows: 25 (ALLOW 7, DENY 17, DROP 1)
+arm: 6 joints, last: [armsim] MOVE j5 -> +1 deg  (seq 9000, from uid=1500 pid=303126), applied=7 refused=0
+selftest: AM-SELFTEST PASS 21/21 (19 case lines, 2 table lines)
+```
 
 See [DEMO.md](DEMO.md) for the shot list.
 
@@ -233,15 +312,16 @@ See [DEMO.md](DEMO.md) for the shot list.
 | `target/agents/planner.c`, `tooluser.c`, `logger.c` | scripted agents; tooluser's three refused attempts; logger's `accepts_from` check and RELAY |
 | `target/common/am_qnx.h` | `am_client_creds()` (kernel-supplied caller creds), `am_drop_to()` (privilege drop) |
 | `target/common/am_table.c` | fail-closed parsers: `am_table_verify()` (SHA-256), `am_allow_tbl_parse()`, `am_allow_lookup()` |
-| `target/selftest/am_selftest.c` | on-target selftest: expected ALLOW/DENY outcomes of our gate, `AM-SELFTEST PASS n/n` |
+| `target/selftest/am_selftest.c` | on-target selftest: expected ALLOW/DENY outcomes of our gate, `AM-SELFTEST PASS 21/21` |
 | `image/` | `assemble.sh` + snippet templates; `doc-injected.txt` (clearly fake scripted injection text) |
 | `scripts/build_image.sh`, `scripts/run_qemu.sh`, `scripts/demo_record.sh` | manifest → image; boot with console log + timeout; demo driver |
 | `scripts/toolchain/` | `Dockerfile`, `install_sdp.sh`, `env.sh` (`qsh`), `preflight.sh`, `mkimage_in_container.sh` |
 | `docs/architecture.svg` | the diagram above |
+| `docs/evidence/` | real QEMU console + build logs (host paths scrubbed, see its README); `scripts/check_evidence.py` checks every quoted line against them |
 
 ## Honesty / limits
 
-- **Not a safety product.** A research prototype; no certification and no ISO 26262,
+- **Not a safety product.** A reference implementation; no certification and no ISO 26262,
   IEC 61508 or IEC 62304 claim of any kind.
 - **Prompt injection is not stopped.** The tool-user *is* hijacked in the demo. AgentMandate
   limits what a hijacked agent can reach; it does not make the agent trustworthy.
@@ -253,13 +333,17 @@ See [DEMO.md](DEMO.md) for the shot list.
   files, network, other resource managers) are out of scope.
 - **No performance numbers.** We publish no QNX latency, IPC or throughput figures and make no
   comparison between QNX and other operating systems. The counts we report come from our own
-  selftest (`AM-SELFTEST PASS n/n`).
+  selftest (`AM-SELFTEST PASS 21/21`).
 - **No security policy (secpol) is used.** Isolation here is uids, device permissions, and
   the gate's credential check.
 - **No real robot.** The arm is `armsim`, a simulated 6-joint arm that prints its state.
+- **Only x86_64 was booted.** The aarch64le image path is in the scripts but has not been
+  built or booted.
 - **UNVERIFIED items.** Most QNX 8.0 details were checked against the real SDP and boot
-  console in T1/B3. Still marked UNVERIFIED in the code: the `ConnectClientInfoExt` build
-  variant, the aarch64 QEMU command, `--hvf`, and the QSC installer arguments.
+  console. Still marked UNVERIFIED in the code: the `ConnectClientInfoExt` build variant, the
+  aarch64 QEMU command, `--hvf`, and the QSC installer arguments.
+- **AI-assisted.** Built with Claude Code (Anthropic); every QNX result was checked on the
+  real SDP and QEMU console before it went into these docs.
 - **Related work, not our results.** The papers below inspired the direction; none of their
   numbers are ours.
 

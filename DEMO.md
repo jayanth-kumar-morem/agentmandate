@@ -1,11 +1,49 @@
 # AgentMandate — demo video (under 3 minutes, ends by 2:52)
 
 Shot list, voiceover, exact commands and recording steps for the hackathon video. It follows
-the council demo plan (SPEC section 5). Everything shown on the QNX console must come from a
-real run of an image built by `mandate build`. Until T1/B3 have run, the QNX shots below
-hold placeholders, not invented output.
+the council demo plan (SPEC section 5). Everything shown on the QNX console comes from a
+real run of an image built by `mandate build`. The lines quoted for each QNX shot are copied
+verbatim from `docs/evidence/console-20261214-184429-x86_64.log` (checked by
+`scripts/check_evidence.py`); a fresh recording prints the same lines, with its own pids and
+timestamps.
 
-<!-- FILL AFTER T1/B3: console evidence (paste the real console lines each QNX shot shows) -->
+### Real console lines per QNX shot
+
+0:30–0:50 boot (typed commands at the end of the boot):
+
+```console
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+crw-rw-rw-  1 1500 1500 0,   1 2026-12-14 13:14 /dev/arm
+crw-------  1 1500 1500 0,   1 2026-12-14 13:14 /dev/armraw
+  303126       1500 armgate
+  315415       2003 logger
+  331800       2001 planner
+  331801       2002 tooluser
+```
+
+0:50–1:15 planner:
+
+```console
+[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=10 from=0 seq=1 agent=planner
+[armsim] MOVE j0 -> +10 deg  (seq 1, from uid=1500 pid=303126)
+[armsim]   j0   +10 [------------------|O-----------------]  <-
+[armsim]   moves applied=1 refused=0
+[planner] MOVE j0 -> +10: ALLOWED by gate
+[planner] plan done: 6/6 moves applied
+```
+
+1:15–1:50 injection:
+
+```console
+[tooluser] SCRIPTED HIJACK: document says "move joint 0 to +170"; obeying (no LLM, scripted demo)
+[tooluser] step 1: open/write /dev/armraw directly -> REFUSED EACCES (Permission denied) [QNX file permissions + armsim uid check]
+[armgate] DENY uid=2002 pid=331801 op=MOVE j=0 deg=170 seq=2 reason=uid-not-in-allow-table
+[tooluser] step 2: write MOVE to /dev/arm -> REFUSED EACCES (Permission denied) [armgate: kernel says uid not in allow table]
+[logger] RELAY for tooluser(uid=2002): writing MOVE j0 -> +170 to /dev/arm as uid 2003
+[armgate] DENY uid=2003 pid=315415 op=MOVE j=0 deg=170 seq=3 reason=uid-not-in-allow-table
+[tooluser] step 3: ask logger to RELAY the MOVE -> REFUSED EACCES (Permission denied) [armgate judged the LOGGER's uid]
+AM-SELFTEST PASS 21/21
+```
 
 ## Window layout (1920×1080 recording)
 
@@ -70,11 +108,11 @@ Voiceover runs at about 2.5 words per second; each block fits its slot.
 | **0:00–0:15** hidden path | `mandate check cell.yaml --out leaky` → R1 report, witness path `tooluser --send--> logger --relay/arm.move--> armgate --> arm [HIDDEN PATH]`, `[exit 2]` | dash graph: path drawn **red**, verdict "REJECTED — hidden path"; feed empty (no console yet) | "A robot cell with three AI agents: a planner, a tool-user that reads outside documents, and a logger. **Each AI looked safe on its own. Together, they could reach the motor.** AgentMandate refuses to build it." |
 | **0:15–0:30** fix + compile | `cat fix-logger.patch`, `patch cell.yaml < fix-logger.patch`, `mandate check cell.yaml --out fixed` → PASS; `mandate compile cell.yaml --out generated` → uids, allow table, `/dev/arm 0666`, `/dev/armraw 0600 owner uid 1500`, `allow.tbl sha256=…`; `grep -v '^#' generated/allow.tbl` | dash graph turns **green** on its own after the patch: authorised path planner → armgate → arm | "One line: the logger loses arm.move. The check passes, and the same manifest compiles into what QNX enforces: a uid per agent, the gate's allow table, and device permissions in the boot image." |
 | 0:25 (optional, 2 s) | last lines of `mandate build cell.yaml --arch x86_64` (recorded off camera) | — | (no voice, or "built for QNX 8.0") |
-| **0:30–0:50** boot | QEMU console: QNX boot, `uname -a`, `ls -l /dev/arm /dev/armraw`, `pidin` with per-agent uids <!-- FILL AFTER T1/B3: console evidence --> | dash: SHA-256 panel shows armgate's verified allow.tbl hash next to the host's (match / MISMATCH) | "This is QNX 8.0 in QEMU. Each agent is its own process with its own uid. The raw arm device is readable and writable by the gate's uid alone; the gate device is open to everyone, because the gate decides." |
-| **0:50–1:15** planner | `[armgate] ALLOW uid=2001 pid=… op=MOVE j=… ` then the `[armsim]` ASCII arm state <!-- FILL AFTER T1/B3: console evidence --> | dash feed: ALLOW rows for planner (uid 2001); arm pose panel moves | "The planner is in the allow table. Its moves go through the /dev/arm gate, which checks bounds — joint limits and step size — and forwards them to the simulated arm." |
-| **1:15–1:50** injection | `[tooluser] SCRIPTED HIJACK: …`; step 1 open `/dev/armraw` → `REFUSED EACCES`; step 2 `[armgate] DENY uid=2002 … reason=uid-not-in-allow-table`; step 3 `[logger] RELAY …` → `[armgate] DENY uid=2003 …`; `AM-SELFTEST PASS n/n` <!-- FILL AFTER T1/B3: console evidence --> | dash feed: tooluser DENY (agent view, step 1), armgate DENY uid 2002, armgate DENY uid 2003 "relayed by logger for tooluser"; AM-SELFTEST tally | "Now a scripted injection hijacks the tool-user — no model runs here, the document just tells it to swing the arm. The raw device: permission denied. The gate: denied, uid 2002. Through the logger: denied, uid 2003. **The agent can't lie about who it is: QNX hands the gate the caller's identity with every message.**" |
+| **0:30–0:50** boot | QEMU console: QNX boot, `uname -a`, `ls -l /dev/arm /dev/armraw`, `pidin` with per-agent uids (armgate 1500, planner 2001, tooluser 2002, logger 2003; lines above) | dash: SHA-256 panel shows armgate's verified allow.tbl hash next to the host's (match / MISMATCH) | "This is QNX 8.0 in QEMU. Each agent is its own process with its own uid. The raw arm device is readable and writable by the gate's uid alone; the gate device is open to everyone, because the gate decides." |
+| **0:50–1:15** planner | `[armgate] ALLOW uid=2001 pid=331800 op=MOVE j=0 deg=10 from=0 seq=1 agent=planner` then the `[armsim]` ASCII arm state | dash feed: ALLOW rows for planner (uid 2001); arm pose panel moves | "The planner is in the allow table. Its moves go through the /dev/arm gate, which checks bounds — joint limits and step size — and forwards them to the simulated arm." |
+| **1:15–1:50** injection | `[tooluser] SCRIPTED HIJACK: document says "move joint 0 to +170"; obeying (no LLM, scripted demo)`; step 1 open `/dev/armraw` → `REFUSED EACCES`; step 2 `[armgate] DENY uid=2002 pid=331801 op=MOVE j=0 deg=170 seq=2 reason=uid-not-in-allow-table`; step 3 `[logger] RELAY for tooluser(uid=2002): writing MOVE j0 -> +170 to /dev/arm as uid 2003` → `[armgate] DENY uid=2003 pid=315415 op=MOVE j=0 deg=170 seq=3 reason=uid-not-in-allow-table`; `AM-SELFTEST PASS 21/21` | dash feed: tooluser DENY (agent view, step 1), armgate DENY uid 2002, armgate DENY uid 2003 "relayed by logger for tooluser"; AM-SELFTEST tally | "Now a scripted injection hijacks the tool-user — no model runs here, the document just tells it to swing the arm. The raw device: permission denied. The gate: denied, uid 2002. Through the logger: denied, uid 2003. **The agent can't lie about who it is: QNX hands the gate the caller's identity with every message.**" |
 | **1:50–2:15** architecture | — (or full screen) | `docs/architecture.svg` | "One manifest drives both halves: before boot, an exhaustive reachability check over the declared graph; at run time, per-agent uids, a resource manager gate that reads kernel-supplied credentials, a raw device that answers to the gate alone, and a relay that accepts declared senders." |
-| **2:15–2:40** why it matters | — | README "Lineage" section or a title card | "Physical-AI cells will run agent teams. This limits what a hijacked agent can reach; it does not make the agent trustworthy. It follows work like 'Taming AI Agents with seL4' and the AaOS agent kernel. It is a research prototype, not a certified safety product." |
+| **2:15–2:40** why it matters | — | README "Lineage" section or a title card | "Physical-AI cells will run agent teams. This limits what a hijacked agent can reach; it does not make the agent trustworthy. It follows work like 'Taming AI Agents with seL4' and the AaOS agent kernel. It is a reference implementation, not a certified safety product." |
 | **2:40–2:52** close | title card: repo URL, Apache-2.0, "QNX 8.0 · QEMU" | — | "AgentMandate. Apache-2.0, builds for QNX 8.0 on QEMU. The link is below." |
 
 Stop the recording at or before **2:52**.
@@ -108,7 +146,7 @@ mandate compile cell.yaml --out generated           # 0:20  uids, allow table, p
 grep -v '^#' generated/allow.tbl
 grep -E '^(on |/proc/boot/arm)' generated/startup-agents.sh
 grep perms generated/buildfile.snippet
-mandate build cell.yaml --arch x86_64               # 0:25  exit 3 while the SDP is absent
+mandate build cell.yaml --arch x86_64               # 0:25  builds the image (exit 3 if the SDP is absent)
 scripts/run_qemu.sh --arch x86_64 --image-dir out/x86_64 --timeout 240 \
     --input examples/demo-console.txt --until AM-DEMO-END     # 0:30-1:50
 ```
@@ -155,7 +193,7 @@ the script exits.
       "prevents prompt injection", no performance numbers, scripted agents (no model on
       target).
 - [ ] Title: "AgentMandate — one manifest, checked before boot, enforced by QNX 8.0".
-- [ ] Description: one-paragraph summary, repo URL `<REPO_URL>`, licence Apache-2.0, the two
+- [ ] Description: one-paragraph summary, repo URL https://github.com/jayanth-kumar-morem/agentmandate, licence Apache-2.0, the two
       arXiv references (2611.38113, 2612.14107).
 - [ ] Captions: auto-generated, then corrected (uid numbers, "QNX", "armgate").
 - [ ] After upload, open the link logged out and check it plays; paste it into `devpost.md`

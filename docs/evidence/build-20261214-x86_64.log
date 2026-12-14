@@ -1,0 +1,97 @@
+.venv/bin/mandate build examples/cell.yaml --arch x86_64
++ bash <clean-clone>/scripts/build_image.sh --manifest <clean-clone>/examples/cell.yaml --arch x86_64 --generated <clean-clone>/generated
+[build_image] 1/7 mandate compile <clean-clone>/examples/cell.yaml (check first; refuses on any violation)
+mandate compile <clean-clone>/examples/cell.yaml -> <clean-clone>/generated/   check PASS
+  agents (one uid each, launched from the boot image):
+    planner   uid=2001 gid=2001  trusted
+    tooluser  uid=2002 gid=2002  untrusted  (ingests external-documents)
+    logger    uid=2003 gid=2003  trusted  (relay)
+  gate armgate: /dev/arm mode 0666 (anyone may open; caller uid decides), runs as uid 1500
+    actuator arm: /dev/armraw mode 0600 owner uid 1500 (only the gate can open it)
+    allow uid 2001 (planner) ops=move bounds: 6 joints, [-170,170] deg, step <= 15 deg
+    every other uid -> DENY
+  channel am_logger: logger accepts from tooluser(2002), planner(2001) [relay]; all other senders dropped
+  allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5
+wrote:
+  <clean-clone>/generated/allow.tbl  (624 bytes)
+  <clean-clone>/generated/allow.sha256  (65 bytes)
+  <clean-clone>/generated/accepts_from.tbl  (651 bytes)
+  <clean-clone>/generated/startup-agents.sh  (1198 bytes)
+  <clean-clone>/generated/buildfile.snippet  (853 bytes)
+  <clean-clone>/generated/graph.svg  (4859 bytes)
+  <clean-clone>/generated/graph.html  (10323 bytes)
+[build_image] 2/7 SDP: ~/qnx800/qnxsdp-env.sh
+[build_image] 3/7 docker + agentmandate-toolchain:dev
+[build_image] 4/7 assemble image templates -> <clean-clone>/out/x86_64/image-src
+[build_image]   assemble: allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5 (header == body == allow.sha256)
+[build_image]   assemble: gate=armgate bin-dir=/work/target/build/x86_64 root=/work ref-out=/work/out/x86_64/image-src
+[build_image]   assemble: wrote <clean-clone>/out/x86_64/image-src/local/snippets/ifs_files.custom
+[build_image]   assemble: wrote <clean-clone>/out/x86_64/image-src/local/snippets/post_start.custom
+[build_image]   assemble: wrote <clean-clone>/out/x86_64/image-src/agentmandate.build
+[build_image]   assemble: wrote <clean-clone>/out/x86_64/image-src/am-post-start.sh
+[build_image] 5/7 qcc: make -C target ARCH=x86_64 (in container)
+make: Entering directory '/work/target'
+mkdir -p build/x86_64
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/armsim armsim/armsim.c
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/armgate armgate/armgate.c common/am_table.c common/am_sha256.c -lslog2
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/planner agents/planner.c
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/tooluser agents/tooluser.c
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/logger agents/logger.c common/am_table.c common/am_sha256.c
+qcc -O2 -g -Vgcc_ntox86_64 -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Icommon -o build/x86_64/am_selftest selftest/am_selftest.c common/am_table.c common/am_sha256.c
+make: Leaving directory '/work/target'
+[build_image] 6/7 image: mkqnximage (in container)
+[mkimage] cwd=/work/out/x86_64/mkqnximage
+[mkimage] mkqnximage --type=qemu --arch=x86_64 --build --ssh-ident=none --noprompt
+Options changed
+Could not determine IP address of build machine. Will not be able to automatically detect IP address.
+Generating output/build/mount_fs.sh
+Generating output/build/expandfs.sh
+Generating output/build/post_startup.sh
+Generating output/build/start_net.sh
+Generating output/build/startup.sh
+Generating output/build/passwd
+Generating output/build/group
+Generating output/build/shadow
+Generating output/build/ifs.build
+Generating output/build/system.build
+Generating output/build/data.build
+Generating output/build/qemu_options
+Building disk
+Generating system partition . . .
+Generating data partition . . .
+Generating ifs . . .
+Building boot partition . . .
+Building disk . . .
+Target type: qemu
+Architecture: x86_64
+Security: no
+Repositories:
+    
+    /root/qnx800/target/qnx
+
+Options with non-default values:
+
+
+For full list of options, run "mkqnximage --options"
+[mkimage] artefact: /work/out/x86_64/ifs.bin
+[mkimage] artefact: /work/out/x86_64/disk-qemu
+[mkimage] artefact: /work/out/x86_64/disk-qemu.vmdk
+[mkimage] artefact: /work/out/x86_64/diskimage.out
+[build_image] 7/7 done: <clean-clone>/out/x86_64 (allow.tbl sha256=fe4e6a3d5fa9024536bb96917eb86f2e81492843c8c4b66f3fe3e3105ccbdbc5)
+total 353112
+drwxr-xr-x@ 16 <user>  staff        512 Dec 14 18:44 .
+drwxr-xr-x@  3 <user>  staff         96 Dec 14 18:43 ..
+-rw-r--r--@  1 <user>  staff        297 Dec 14 18:44 BUILDINFO
+drwxr-xr-x  20 <user>  staff        640 Dec 14 18:44 build
+-rw-r--r--   1 <user>  staff        269 Dec 14 18:44 di.params
+-rw-r--r--   1 <user>  staff  157274624 Dec 14 18:44 disk-qemu
+-rw-r--r--   1 <user>  staff        169 Dec 14 18:44 disk-qemu.vmdk
+-rw-r--r--   1 <user>  staff          0 Dec 14 18:44 diskimage.out
+-rw-r--r--   1 <user>  staff   11071136 Dec 14 18:44 ifs.bin
+drwxr-xr-x@  5 <user>  staff        160 Dec 14 18:43 image-src
+drwxr-xr-x  22 <user>  staff        704 Dec 14 18:44 inc
+drwxr-xr-x   4 <user>  staff        128 Dec 14 18:43 mkqnximage
+-rw-r--r--   1 <user>  staff        876 Dec 14 18:44 mkqnximage.log
+drwxr-xr-x  71 <user>  staff       2272 Dec 14 18:44 option_files
+-rw-r--r--   1 <user>  staff       2541 Dec 14 18:44 options
+-rwxr-xr-x   1 <user>  staff   12419152 Dec 14 18:44 procnto-smp-instr.sym
