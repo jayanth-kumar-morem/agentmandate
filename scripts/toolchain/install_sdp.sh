@@ -136,7 +136,8 @@ mask() {
          print line; fflush() }'
 }
 
-if [ ! -x "$QSC_DIR/qnxsoftwarecenter_clt" ]; then
+CLT="$QSC_DIR/qnxsoftwarecenter/qnxsoftwarecenter_clt"   # the installer appends /qnxsoftwarecenter to its target dir (verified with QSC 2.0.4)
+if [ ! -x "$CLT" ]; then
   [ -f "${AM_QSC_INSTALLER:-}" ] || die "installer ${AM_QSC_INSTALLER:-<unset>} not mounted"
   log "installing QSC from $(basename "$AM_QSC_INSTALLER") into $QSC_DIR (persistent volume)"
   mkdir -p "$(dirname "$QSC_DIR")"
@@ -144,7 +145,6 @@ if [ ! -x "$QSC_DIR/qnxsoftwarecenter_clt" ]; then
   "$tmp/qsc.run" force-override disable-auto-start agree-to-license-terms "$QSC_DIR" 2>&1 | mask   # UNVERIFIED args
   rm -rf "$tmp"
 fi
-CLT="$QSC_DIR/qnxsoftwarecenter_clt"
 [ -x "$CLT" ] || die "$CLT not found after QSC install"
 
 if [ "${AM_CLT_HELP:-0}" = 1 ]; then
