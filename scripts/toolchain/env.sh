@@ -12,6 +12,9 @@
 #   $QNX_SDP_HOST  (default ~/qnx800) -> /root/qnx800   SDP 8.0 install
 #   $QNX_LIC_HOST  (default ~/.qnx)   -> /root/.qnx     myQNX licence store
 #   repo root                          -> /work
+# Machine identity: --hostname agentmandate-qsc --mac-address 02:42:ac:11:00:aa, the same as
+# install_sdp.sh, because the myQNX licence in ~/.qnx was activated for that identity (T1d).
+# Override with AM_QSC_HOSTNAME / AM_QSC_MAC.
 #
 # Env knobs: AM_TOOLCHAIN_IMAGE (default agentmandate-toolchain:dev)
 #            AM_QSH_ALLOW_NO_SDP=1  run even if $QNX_SDP_HOST/qnxsdp-env.sh is missing
@@ -29,6 +32,8 @@ AM_REPO_ROOT="${AM_REPO_ROOT:-$(_am_env_repo_root)}"
 AM_TOOLCHAIN_IMAGE="${AM_TOOLCHAIN_IMAGE:-agentmandate-toolchain:dev}"
 QNX_SDP_HOST="${QNX_SDP_HOST:-$HOME/qnx800}"
 QNX_LIC_HOST="${QNX_LIC_HOST:-$HOME/.qnx}"
+AM_QSC_HOSTNAME="${AM_QSC_HOSTNAME:-agentmandate-qsc}"
+AM_QSC_MAC="${AM_QSC_MAC:-02:42:ac:11:00:aa}"
 
 qsh() {
   if [ "$#" -eq 0 ]; then
@@ -49,6 +54,7 @@ qsh() {
   [ -d "$QNX_SDP_HOST" ] && mounts+=(-v "$QNX_SDP_HOST:/root/qnx800")
   [ -d "$QNX_LIC_HOST" ] && mounts+=(-v "$QNX_LIC_HOST:/root/.qnx")
   docker run --rm ${tty_flags[@]+"${tty_flags[@]}"} --platform linux/amd64 \
+    --hostname "$AM_QSC_HOSTNAME" --mac-address "$AM_QSC_MAC" \
     "${mounts[@]}" \
     -w /work \
     "$AM_TOOLCHAIN_IMAGE" \

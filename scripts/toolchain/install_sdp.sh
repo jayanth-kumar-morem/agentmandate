@@ -35,20 +35,22 @@
 #             (T1d). Activation is tied to the machine identity above; do not loop it.
 #             (T1c showed -syncLicenseKeys stores no key locally, so -activateAll alone found none.)
 #
-# UNVERIFIED (T1 must confirm with the real installer / `qnxsoftwarecenter_clt -help`):
+# UNVERIFIED:
 #   - QSC installer arguments "force-override disable-auto-start agree-to-license-terms <dir>"
-#   - qnxsoftwarecenter_clt flags -installBaseline <id> -destination <dir> (first run in T1b
-#     reached licence checking; no successful install yet)
-#   T1b findings: -cleanInstall tries to delete the destination itself, which is a bind-mount
-#   root here ("Cannot delete /root/qnx800 fully"), so it is not used; the CLT prints licence
-#   keys in plain text in its errors, so any XXXX-XXXX-XXXX-XXXX-XXXX string is masked too.
-#   Verified in T1a (QSC 2.0.4, 2026-12-14): `-myqnx.user <u> -myqnx.password <p>` (space form)
-#   with -syncLicenseKeys / -listAccessible, and baseline id com.qnx.qnx800 (p2 name
-#   "QNX Software Development Platform 8.0", packageType=baseline, version 8.0.0.00141T202311271501L).
-#   QSC names its server-cache repos after the login with non-alphanumerics turned into "_",
-#   so that form is masked too.
+#     (QSC was already in the agentmandate-qsc volume for T1a-T1d, so this path did not run)
 #   - whether the CLT can take the password other than on its command line (inside the
 #     throw-away container the password is visible to `ps` for the duration of the call)
+# Verified with QSC 2.0.4 (2026-12-14):
+#   T1a: `-myqnx.user <u> -myqnx.password <p>` (space form) with -syncLicenseKeys /
+#     -listAccessible; baseline id com.qnx.qnx800 (p2 name "QNX Software Development
+#     Platform 8.0", packageType=baseline, version 8.0.0.00141T202311271501L). QSC names its
+#     server-cache repos after the login with non-alphanumerics turned into "_", so that form
+#     is masked too.
+#   T1b: -cleanInstall tries to delete the destination itself, a bind-mount root here
+#     ("Cannot delete /root/qnx800 fully"), so it is not used; the CLT prints licence keys in
+#     plain text in its errors, so any XXXX-XXXX-XXXX-XXXX-XXXX string is masked.
+#   T1d: -addLicenseKey + -activateAll (fixed machine identity), then -installBaseline
+#     com.qnx.qnx800 -destination /root/qnx800 installed SDP 8.0 (381 s).
 # Written for macOS /bin/bash 3.2 (host mode) and Ubuntu bash (container mode).
 set -euo pipefail
 set +x
@@ -60,7 +62,7 @@ for a in "$@"; do
     --dry-run) DRY=1;;
     --clt-help) CLT_HELP=1;;
     --activate) CLT_ACTIVATE=1;;
-    -h|--help) sed -n '2,52p' "$0"; exit 0;;
+    -h|--help) sed -n '2,54p' "$0"; exit 0;;
     *) echo "install_sdp: unknown argument $a" >&2; exit 64;;
   esac
 done
@@ -206,7 +208,7 @@ fi
 
 log "syncing myQNX licence keys"
 "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" -syncLicenseKeys 2>&1 | mask
-log "installing $SDP_BASELINE into $SDP_DIR (UNVERIFIED: -installBaseline/-destination have not completed yet)"
+log "installing $SDP_BASELINE into $SDP_DIR (-installBaseline/-destination verified in T1d)"
 "$CLT" -myqnx.user "$MYQNX_USER" -myqnx.password "$MYQNX_PASSWORD" \
   -installBaseline "$SDP_BASELINE" -destination "$SDP_DIR" 2>&1 | mask
 unset MYQNX_PASSWORD AM_MASK_1
@@ -217,5 +219,8 @@ unset MYQNX_PASSWORD AM_MASK_1
 log "QNX_HOST=$QNX_HOST"
 log "QNX_TARGET=$QNX_TARGET"
 qcc -V 2>&1 | head -20 || true
-if command -v mkqnximage >/dev/null; then mkqnximage --help 2>&1 | head -60; else log "mkqnximage not on PATH"; fi
+# mkqnximage writes an options file into the current directory (/work is read-only here), and
+# `| head` closes the pipe early (SIGPIPE, exit 141 under pipefail): run it from /tmp and do
+# not let the truncated help fail the install (seen in T1d after a successful install).
+if command -v mkqnximage >/dev/null; then (cd /tmp && mkqnximage --help 2>&1 | head -60) || true; else log "mkqnximage not on PATH"; fi
 log "done"
