@@ -16,6 +16,10 @@
 #        ~/qnx800         -> /root/qnx800          ~/.qnx        -> /root/.qnx   (licence store)
 #        docker volume agentmandate-qsc -> /root/qnx (persistent QSC install)
 #        repo             -> /work (ro)
+#      with a FIXED machine identity: --hostname agentmandate-qsc --mac-address 02:42:ac:11:00:aa
+#      (myQNX licence activation is tied to the machine; a fresh container would otherwise look
+#      like a new machine every run; override with AM_QSC_HOSTNAME / AM_QSC_MAC), and ~/.qnx
+#      mounted as the licence store so the activation persists between runs,
 #      and re-runs this script inside with --in-container.
 #   Output is teed to logs/install_sdp-<ts>.log with the user name and password masked.
 #
@@ -50,7 +54,7 @@ for a in "$@"; do
     --in-container) MODE=container;;
     --dry-run) DRY=1;;
     --clt-help) CLT_HELP=1;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0;;
+    -h|--help) sed -n '2,47p' "$0"; exit 0;;
     *) echo "install_sdp: unknown argument $a" >&2; exit 64;;
   esac
 done
@@ -67,6 +71,8 @@ if [ "$MODE" = host ]; then
   LIC_HOST="${QNX_LIC_HOST:-$HOME/.qnx}"
   IMAGE="${AM_TOOLCHAIN_IMAGE:-agentmandate-toolchain:dev}"
   VOLUME="${AM_QSC_VOLUME:-agentmandate-qsc}"
+  QSC_HOSTNAME="${AM_QSC_HOSTNAME:-agentmandate-qsc}"
+  QSC_MAC="${AM_QSC_MAC:-02:42:ac:11:00:aa}"
 
   INSTALLER="${AM_QSC_INSTALLER:-}"
   if [ -z "$INSTALLER" ]; then
@@ -88,6 +94,7 @@ if [ "$MODE" = host ]; then
 
   inst_dir="$(cd "$(dirname "$INSTALLER")" && pwd)"; inst_name="$(basename "$INSTALLER")"
   set -- docker run --rm -i --platform linux/amd64 \
+    --hostname "$QSC_HOSTNAME" --mac-address "$QSC_MAC" \
     -v "$inst_dir:/installers:ro" -v "$SECRETS_DIR:/secrets:ro" \
     -v "$SDP_HOST:/root/qnx800" -v "$LIC_HOST:/root/.qnx" \
     -v "$VOLUME:/root/qnx" -v "$REPO:/work:ro" \

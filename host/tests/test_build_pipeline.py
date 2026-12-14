@@ -177,6 +177,9 @@ def test_install_sdp_dry_run_never_prints_secrets_or_creates_dirs(tmp_path):
     out = r.stdout + r.stderr
     assert "s3cr3t" not in out and "demo.user" not in out
     assert "-v agentmandate-qsc:/root/qnx" in out and "/installers:ro" in out and "/secrets:ro" in out
+    # fixed machine identity so the myQNX licence activation survives fresh containers (T1c)
+    assert "--hostname agentmandate-qsc --mac-address 02:42:ac:11:00:aa" in out
+    assert "-v " + str(home / ".qnx") + ":/root/.qnx" in out
     assert not (home / "qnx800").exists() and not (home / ".qnx").exists()
 
 
