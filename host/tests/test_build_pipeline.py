@@ -116,10 +116,13 @@ def test_run_qemu_refuses_without_image(tmp_path):
 
 
 @pytest.mark.parametrize("arch,expect", [
-    ("x86_64", ["qemu-system-x86_64", "-nographic", "-no-reboot", "-device e1000,netdev=net0",
-                "-drive file={d}/disk-qemu.vmdk,if=ide,media=disk", "-kernel {d}/ifs.bin"]),
-    ("aarch64", ["qemu-system-aarch64", "-machine virt -cpu cortex-a57", "-device virtio-net-device",
-                 "-device virtio-blk-device,drive=hd0", "-kernel {d}/ifs.bin"]),
+    # x86_64 args booted SDP 8.0 mkqnximage output in T1e; both mirror mkqnximage qemu/runimage
+    ("x86_64", ["qemu-system-x86_64", "-cpu max", "-nographic", "-no-reboot",
+                "-device virtio-net-pci,netdev=net0", "-device virtio-rng-pci,rng=rng0",
+                "-drive file={d}/disk-qemu.vmdk,if=ide,id=drv0", "-kernel {d}/ifs.bin"]),
+    ("aarch64", ["qemu-system-aarch64", "-machine virt-4.2 -cpu cortex-a57", "-device virtio-net-device",
+                 "-device virtio-blk-device,drive=drv0", "-device virtio-rng-device,rng=rng0",
+                 "-kernel {d}/ifs.bin"]),
 ])
 def test_run_qemu_dry_run_command(tmp_path, arch, expect):
     (tmp_path / "ifs.bin").write_bytes(b"")          # placeholders: dry-run only builds the command line

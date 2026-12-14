@@ -20,9 +20,10 @@
 #
 # Exit: qemu's exit status; 0 if --until matched; 124 on timeout; 66 if no image; 69 if qemu missing.
 #
-# UNVERIFIED until T1 boots a real image: the machine/cpu/device flags QNX 8.0's
-# qemu BSPs expect and mkqnximage's output file names. T1 compares this command
-# with the one mkqnximage's own generated runner uses (printed below if found).
+# Verified in T1e: the x86_64 command below booted an SDP 8.0 `mkqnximage --type=qemu
+# --arch=x86_64` image (output/ifs.bin + output/disk-qemu.vmdk) to a root shell under TCG.
+# The flags mirror mkqnximage's qemu/runimage, with user-mode networking instead of a bridge.
+# UNVERIFIED: the aarch64 command (same runimage source, not booted yet) and --hvf.
 # Written for macOS /bin/bash 3.2.
 set -u
 
@@ -77,23 +78,27 @@ if [ -n "$DISK" ] && [ ! -f "$DISK" ]; then echo "run_qemu: disk $DISK not found
 PIDFILE="${TMPDIR:-/tmp}/amqemu.$$.pid"
 case "$ARCH" in
   x86_64)
-    set -- -m "$MEM" -smp "$SMP" -nographic -no-reboot -pidfile "$PIDFILE" \
-           -netdev user,id=net0 -device e1000,netdev=net0
-    [ -n "$DISK" ] && set -- "$@" -drive "file=$DISK,if=ide,media=disk"
+    # Mirrors SDP 8.0 mkqnximage qemu/runimage (x86_64): -cpu max (no KVM on macOS), IDE disk,
+    # virtio-net-pci (the image starts vtnet_pci), virtio-rng-pci; user-mode net instead of a bridge.
+    set -- -cpu max -m "$MEM" -smp "$SMP" -nographic -no-reboot -pidfile "$PIDFILE" \
+           -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
+           -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0
+    [ -n "$DISK" ] && set -- "$@" -drive "file=$DISK,if=ide,id=drv0"
     ;;
   aarch64)
     if [ $HVF -eq 1 ]; then set -- -machine virt -accel hvf -cpu host
-    else set -- -machine virt -cpu cortex-a57; fi
+    else set -- -machine virt-4.2 -cpu cortex-a57; fi   # runimage default (--aarch64-version=8)
     set -- "$@" -m "$MEM" -smp "$SMP" -nographic -no-reboot -pidfile "$PIDFILE" \
-           -netdev user,id=net0 -device virtio-net-device,netdev=net0
-    [ -n "$DISK" ] && set -- "$@" -drive "file=$DISK,if=none,id=hd0" -device virtio-blk-device,drive=hd0
+           -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
+           -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-device,rng=rng0
+    [ -n "$DISK" ] && set -- "$@" -drive "file=$DISK,if=none,id=drv0" -device virtio-blk-device,drive=drv0
     ;;
 esac
 [ -n "$KERNEL" ] && set -- "$@" -kernel "$KERNEL"
 # shellcheck disable=SC2086
 [ -n "${QEMU_EXTRA:-}" ] && set -- "$@" $QEMU_EXTRA
 
-RUNNER="$(first_file "$IMAGE_DIR/mkqnximage/runimage" "$IMAGE_DIR/runimage" "$IMAGE_DIR/run.sh" || true)"
+RUNNER="$(first_file "$IMAGE_DIR/mkqnximage/runimage" "$IMAGE_DIR/runimage" "$IMAGE_DIR/run.sh" "$IMAGE_DIR/build/qemu_options" || true)"
 if [ $DRY -eq 1 ]; then
   echo "$QEMU $*"
   [ -n "$RUNNER" ] && echo "# mkqnximage runner for comparison: $RUNNER"
