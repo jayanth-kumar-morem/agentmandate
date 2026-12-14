@@ -161,18 +161,25 @@ make preflight         # yes/no for: installer, secrets file, ~/.qnx licence, ~/
 2. Put the myQNX credentials **outside the repo**:
    ```sh
    mkdir -p ~/qnx-secrets && chmod 700 ~/qnx-secrets
-   # create ~/qnx-secrets/myqnx.env with two lines: MYQNX_USER=...  and  MYQNX_PASSWORD=...
+   # create ~/qnx-secrets/myqnx.env with three lines:
+   #   MYQNX_USER=...  MYQNX_PASSWORD=...  QNX_LICENSE_KEY=XXXX-XXXX-XXXX-XXXX-XXXX
    chmod 600 ~/qnx-secrets/myqnx.env
    ```
 3. Install:
    ```sh
    scripts/toolchain/install_sdp.sh --dry-run   # prints the plan, starts nothing
+   scripts/toolchain/install_sdp.sh --activate  # once: -addLicenseKey, -activateAll, -listLicenseKeys
    scripts/toolchain/install_sdp.sh             # QSC -> docker volume agentmandate-qsc, SDP 8.0 -> ~/qnx800
    make preflight                               # expect READY
    scripts/toolchain/env.sh qcc -V              # qcc inside the amd64 container
    ```
-   Output is masked (user → `<myqnx-user>`, password → `********`) and teed to
-   `logs/install_sdp-<ts>.log`. The CLT flags were checked in T1; the QSC installer arguments are still UNVERIFIED.
+   Output is masked (user → `<myqnx-user>`, password → `********`, any licence key →
+   `<licence-key>`) and teed to `logs/install_sdp-<ts>.log`. Without the activation step the
+   install stops with "License key is not activated" (`-syncLicenseKeys` alone stored no key
+   for us). Activation is tied to the machine, so every container starts with the same
+   `--hostname agentmandate-qsc --mac-address 02:42:ac:11:00:aa`, and `~/.qnx` keeps the
+   activated licence. Our key came from that error message; where myQNX lists it in the web
+   account is UNVERIFIED. The CLT flags were checked in T1; the QSC installer arguments are still UNVERIFIED.
 
 ### 4. Build the image from the manifest
 
